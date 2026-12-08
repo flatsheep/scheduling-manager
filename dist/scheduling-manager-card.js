@@ -1195,6 +1195,14 @@ function awayUntilLabel(value, zone) {
 }
 
 // src/card.ts
+var activationDurations = Array.from({ length: 24 }, (_2, i7) => (i7 + 1) * 15);
+var alreadyActive = "Schedule active already, this feature is to activate a schedule that is not active";
+var minuteMs = 6e4;
+function activationCountdown(deadline) {
+  const minutes = Math.max(0, Math.ceil((Date.parse(deadline) - Date.now()) / minuteMs));
+  const hours = Math.floor(minutes / 60), rest = minutes % 60;
+  return hours ? `${hours}h${rest ? `${rest}m` : ""}` : `${minutes}m`;
+}
 var SchedulingManagerCard = class extends i4 {
   constructor() {
     super(...arguments);
@@ -1300,6 +1308,7 @@ var SchedulingManagerCard = class extends i4 {
     this.unwatchConnection();
     clearInterval(this.interval);
     document.removeEventListener("visibilitychange", this.resume);
+    clearTimeout(this.activationTimer);
     window.removeEventListener("beforeunload", this.beforeClose);
     document.removeEventListener("pointerdown", this.peekInteraction, true);
     document.removeEventListener("keydown", this.peekInteraction, true);
@@ -1591,6 +1600,50 @@ var SchedulingManagerCard = class extends i4 {
       this.busy = false;
     }
   }
+  toggleActivation(section) {
+    this.hidePeek();
+    this.error = "";
+    if (this.saved.active_schedules?.[section.id]) {
+      this.popup = { kind: "activation-notice" };
+      return;
+    }
+    if (this.saved.activation_until?.[section.id]) {
+      void this.setActivation(section.id, false);
+      return;
+    }
+    if (section.activate_now === "prompt") {
+      this.popup = { kind: "activation-start", sectionId: section.id, minutes: 15 };
+      return;
+    }
+    void this.setActivation(section.id, true);
+  }
+  armActivationCountdown() {
+    clearTimeout(this.activationTimer);
+    if (!this.isConnected) return;
+    const now = Date.now();
+    let next = Infinity;
+    for (const deadline of Object.values(this.saved?.activation_until ?? {})) {
+      const remaining = Date.parse(deadline) - now;
+      if (remaining > 0) next = Math.min(next, remaining % minuteMs || minuteMs);
+    }
+    if (Number.isFinite(next)) this.activationTimer = setTimeout(() => {
+      this.requestUpdate();
+      this.armActivationCountdown();
+    }, next);
+  }
+  async setActivation(sectionId, active, minutes) {
+    this.busy = true;
+    this.error = "";
+    try {
+      this.saved = await this.hass.callWS({ type: "scheduling_manager/set_activation", expected_revision: this.saved.model.revision, section_id: sectionId, active, ...minutes !== void 0 ? { minutes } : {} });
+      if (this.popup?.kind === "activation-start") this.popup = void 0;
+    } catch (e5) {
+      if (e5?.code === "schedule_active") this.popup = { kind: "activation-notice" };
+      else this.fail(e5);
+    } finally {
+      this.busy = false;
+    }
+  }
   addBand(detail) {
     const sub = this.draft.section.sub_schedules[this.draft.selected];
     if (sub.bands.length >= 10) {
@@ -1656,6 +1709,21 @@ var SchedulingManagerCard = class extends i4 {
     event.preventDefault();
     const p4 = this.popup;
     this.error = "";
+    if (p4.kind === "activation-notice") {
+      this.popup = void 0;
+      return;
+    }
+    if (p4.kind === "activation-start") {
+      await this.setActivation(p4.sectionId, true, p4.minutes);
+      return;
+    }
+    if (p4.kind === "activation-config") {
+      if (p4.choice === "off") delete this.draft.section.activate_now;
+      else this.draft.section.activate_now = p4.choice === "prompt" ? "prompt" : Number(p4.choice);
+      this.changed();
+      this.popup = void 0;
+      return;
+    }
     if (p4.kind === "away") {
       if (!await this.away(true, p4.mode === "until" ? p4.until : null)) return;
     } else if (p4.kind === "name") {
@@ -1831,6 +1899,9 @@ var SchedulingManagerCard = class extends i4 {
     const allDaysAssigned = new Set(section.sub_schedules.flatMap((schedule) => schedule.days)).size === 7;
     const away = this.saved.model.away && section.away_enabled !== false;
     const enabled = section.enabled !== false;
+    const deadline = this.saved.active_schedules?.[section.id] ? void 0 : this.saved.activation_until?.[section.id];
+    const countdown = deadline ? activationCountdown(deadline) : void 0;
+    const activationLabel = `Activate Now${typeof section.activate_now === "number" ? ` (${section.activate_now}m)` : ""}`;
     const preview = !editing && this.peek?.sectionId === section.id ? section.sub_schedules.find((schedule) => schedule.id === this.peek.subId) : void 0;
     const displayedSub = preview ?? sub;
     const displayedSubNumber = displayedSub ? section.sub_schedules.indexOf(displayedSub) + 1 : void 0;
@@ -1848,7 +1919,7 @@ var SchedulingManagerCard = class extends i4 {
         this.changed();
       }
     }}>${section.name}</button>
-        ${!editing ? b2`<div class="tools"><button class=${enabled ? "disable" : "enable"} ?disabled=${!this.saved.editable || this.busy} aria-label=${`${enabled ? "Disable" : "Enable"} ${section.name}`} title=${enabled ? "Suspend this schedule; climate entities receive setback" : "Resume this schedule; apply active start values"} @click=${() => this.toggleSection(section)}>${enabled ? "Disable" : "Enable"}</button><button class="burger" ?disabled=${!this.saved.editable || this.busy} aria-label=${`Edit ${section.name}`} @click=${() => this.edit(section)}><ha-icon icon="mdi:cog" aria-hidden="true"></ha-icon></button></div>` : A}
+        ${!editing ? b2`<div class="tools">${section.activate_now !== void 0 ? b2`<button class=${`activate-now ${countdown ? "running" : "disable"}`} ?disabled=${!this.saved.editable || this.busy || !enabled || away} aria-pressed=${!!countdown} aria-label=${`Activate Now: ${section.name}`} aria-description=${countdown ? `${countdown} remaining. Press to end manual activation.` : A} title=${!enabled ? "Enable this schedule first" : away ? "This schedule is suspended by Away" : countdown ? `${countdown} remaining \xB7 End manual activation` : activationLabel} @click=${() => this.toggleActivation(section)}>${countdown ? b2`<span>${countdown}</span>` : b2`<ha-icon icon="mdi:lightning-bolt" aria-hidden="true"></ha-icon>`}</button>` : A}<button class=${enabled ? "disable" : "enable"} ?disabled=${!this.saved.editable || this.busy} aria-label=${`${enabled ? "Disable" : "Enable"} ${section.name}`} title=${enabled ? "Suspend this schedule; climate entities receive setback" : "Resume this schedule; apply active start values"} @click=${() => this.toggleSection(section)}>${enabled ? "Disable" : "Enable"}</button><button class="burger" ?disabled=${!this.saved.editable || this.busy} aria-label=${`Edit ${section.name}`} @click=${() => this.edit(section)}><ha-icon icon="mdi:cog" aria-hidden="true"></ha-icon></button></div>` : A}
       </div>
       ${section.entities.length > 6 ? b2`<div class="entity-scroll-controls"><span>${section.entities.length} entities</span><button aria-label=${`Scroll ${section.name} entities up`} @click=${(e5) => this.scrollEntities(e5, -1)}>↑</button><button aria-label=${`Scroll ${section.name} entities down`} @click=${(e5) => this.scrollEntities(e5, 1)}>↓</button></div>` : A}
       <div class=${`entity-list ${section.entities.length > 6 ? "overflowing" : ""}`} role="region" aria-label=${`${section.name} entities`} tabindex=${section.entities.length > 6 ? "0" : "-1"}><div class="entities">${section.entities.map((member) => {
@@ -1869,7 +1940,10 @@ var SchedulingManagerCard = class extends i4 {
       ${editing ? b2`<div class="edit-footer"><div class="edit-actions"><button class="add" @click=${this.addEntity}>＋ Entity</button><button class=${section.away_enabled !== false ? "selected" : "disable"} aria-label="Schedule Away participation" aria-pressed=${section.away_enabled !== false} @click=${() => {
       section.away_enabled = section.away_enabled === false;
       this.changed();
-    }}>Away ${section.away_enabled !== false ? "included" : "excluded"}</button></div><div class="edit-bottom"><button class="category-button" aria-label="Assign category" @click=${() => {
+    }}>Away ${section.away_enabled !== false ? "included" : "excluded"}</button><button class=${section.activate_now !== void 0 ? "selected" : "disable"} aria-pressed=${section.activate_now !== void 0} @click=${() => {
+      this.error = "";
+      this.popup = { kind: "activation-config", choice: String(section.activate_now ?? "prompt") };
+    }}>${activationLabel}</button></div><div class="edit-bottom"><button class="category-button" aria-label="Assign category" @click=${() => {
       this.popup = { kind: "category", choice: section.category ? `category:${section.category}` : "none", name: "" };
     }}>Category${section.category ? `: ${section.category}` : ""}</button><div class="tools"><button class="trash-button section-trash" aria-label="Delete section" title="Delete schedule section" @click=${async () => {
       if (await this.ask("Delete this whole section on Save?")) {
@@ -2051,7 +2125,8 @@ var SchedulingManagerCard = class extends i4 {
       };
       return b2`<div class="fixed-time" role="group" aria-label=${`${label} time`}><select aria-label=${`${label} hour`} .value=${l3(pad(hour))} @change=${(e5) => change("hour", e5)}>${Array.from({ length: 24 }, (_2, h4) => b2`<option value=${pad(h4)} ?selected=${h4 === hour}>${pad(h4)}</option>`)}</select><span aria-hidden="true">:</span><select aria-label=${`${label} minute`} .value=${l3(pad(minute))} @change=${(e5) => change("minute", e5)}>${minutes.map((m3) => b2`<option value=${pad(m3)} ?selected=${m3 === minute}>${pad(m3)}</option>`)}</select></div>`;
     };
-    return b2`<div class="backdrop"><div class=${`dialog popup-${p4.kind}`} role="dialog" aria-modal="true" aria-label=${p4.kind === "away" ? "Away mode" : "Schedule editor"} @keydown=${(e5) => {
+    const activationPopup = p4.kind === "activation-config" || p4.kind === "activation-start" || p4.kind === "activation-notice";
+    return b2`<div class="backdrop"><div class=${`dialog popup-${p4.kind}`} role="dialog" aria-modal="true" aria-label=${activationPopup ? "Activate Now" : p4.kind === "away" ? "Away mode" : "Schedule editor"} @keydown=${(e5) => {
       if (e5.key === "Escape" && !this.busy) {
         this.popup = void 0;
       }
@@ -2067,7 +2142,13 @@ var SchedulingManagerCard = class extends i4 {
         }
       }
     }}><form @submit=${this.applyPopup}>
-      <h3>${p4.kind === "name" ? "New schedule" : p4.kind === "entities" ? "Add entity" : p4.kind === "temperature" ? "Edit temperature" : p4.kind === "state" ? "Edit state" : p4.kind === "band" ? "Time band" : p4.kind === "category" ? "Schedule category" : p4.kind === "filters" ? "Filter schedules" : p4.kind === "away" ? "Away mode" : "Sub-schedules"}</h3>
+      <h3>${activationPopup ? "Activate Now" : p4.kind === "name" ? "New schedule" : p4.kind === "entities" ? "Add entity" : p4.kind === "temperature" ? "Edit temperature" : p4.kind === "state" ? "Edit state" : p4.kind === "band" ? "Time band" : p4.kind === "category" ? "Schedule category" : p4.kind === "filters" ? "Filter schedules" : p4.kind === "away" ? "Away mode" : "Sub-schedules"}</h3>
+      ${p4.kind === "activation-notice" ? b2`<p>${alreadyActive}</p>` : A}
+      ${p4.kind === "activation-config" || p4.kind === "activation-start" ? b2`<label>${p4.kind === "activation-config" ? "Default duration" : "Activate for"}<select ?disabled=${this.busy} .value=${l3(String(p4.kind === "activation-config" ? p4.choice : p4.minutes))} @change=${(e5) => {
+      const value = e5.target.value;
+      if (p4.kind === "activation-config") p4.choice = value;
+      else p4.minutes = Number(value);
+    }}>${p4.kind === "activation-config" ? b2`<option value="off">Off</option><option value="prompt">Selectable on activation</option>` : A}${activationDurations.map((minutes) => b2`<option value=${minutes}>${minutes}m</option>`)}</select></label>` : A}
       ${p4.kind === "away" ? b2`<p class="away-help">Starts now. Choose when normal scheduling resumes.</p><label class=${`away-choice ${p4.mode === "now" ? "chosen" : ""}`}><input type="radio" name="away-duration" aria-label="Away now" .checked=${p4.mode === "now"} @change=${() => {
       p4.mode = "now";
       this.requestUpdate();
@@ -2152,10 +2233,10 @@ var SchedulingManagerCard = class extends i4 {
       p4.name = e5.target.value;
     }}></label>` : A}` : A}
       ${p4.kind === "filters" ? this.filterFields(p4) : A}
-      ${p4.kind === "away" && this.awayAction ? b2`<p role="status" class="away-progress">${this.awayAction === "on" ? "Setting Away\u2026" : "Resuming active schedules\u2026"}</p>` : A}${this.error ? b2`<p role="alert" class="error">${this.error}</p>` : A}<div class="popup-actions"><div class="tools"><button type="button" ?disabled=${this.busy} @click=${() => {
+      ${p4.kind === "away" && this.awayAction ? b2`<p role="status" class="away-progress">${this.awayAction === "on" ? "Setting Away\u2026" : "Resuming active schedules\u2026"}</p>` : A}${this.error ? b2`<p role="alert" class="error">${this.error}</p>` : A}<div class="popup-actions"><div class="tools">${p4.kind === "activation-notice" ? A : b2`<button type="button" ?disabled=${this.busy} @click=${() => {
       this.popup = void 0;
       this.error = "";
-    }}>Cancel</button><button class="save" type="submit" ?disabled=${this.busy}>${p4.kind === "subs" ? "Done" : p4.kind === "away" ? this.saved.model.away ? "Update Away" : "Enable Away" : "Apply"}</button></div>${p4.kind === "band" && p4.band ? b2`<button type="button" class="trash-button popup-trash" aria-label="Delete time band" title="Delete time band" @click=${async () => {
+    }}>Cancel</button>`}<button class="save" type="submit" ?disabled=${this.busy}>${p4.kind === "activation-notice" ? "OK" : p4.kind === "activation-start" ? "Activate" : p4.kind === "subs" ? "Done" : p4.kind === "away" ? this.saved.model.away ? "Update Away" : "Enable Away" : "Apply"}</button></div>${p4.kind === "band" && p4.band ? b2`<button type="button" class="trash-button popup-trash" aria-label="Delete time band" title="Delete time band" @click=${async () => {
       if (await this.removeBand(p4.band)) this.popup = void 0;
     }}>${this.trashIcon()}</button>` : A}</div>
     </form></div></div>`;
@@ -2176,6 +2257,7 @@ var SchedulingManagerCard = class extends i4 {
     });
   }
   updated(changes) {
+    if (changes.has("saved")) this.armActivationCountdown();
     if (changes.has("draft")) this.shadowRoot?.querySelectorAll("hsm-timeline").forEach((t5) => t5.requestUpdate());
     if (changes.has("popup") && this.popup) this.shadowRoot?.querySelector('.dialog input:not([type="radio"]),.dialog input[type="radio"]:checked,.dialog select,.dialog button')?.focus();
     if (changes.has("confirmation") && this.confirmation) this.shadowRoot?.querySelector(".confirm button")?.focus();
@@ -2259,7 +2341,8 @@ var SchedulingManagerCard = class extends i4 {
     header{position:sticky;top:var(--header-height,0px);z-index:5}
     section{position:relative;display:grid;grid-template-columns:354px minmax(0,1fr);gap:0;border-bottom:2px solid var(--primary-text-color,#111);padding:0;align-items:stretch}section::after{content:'';position:absolute;left:0;right:0;bottom:-2px;height:2px;background:var(--primary-text-color,#111);z-index:2;pointer-events:none}
     .schedule-panel{position:relative;z-index:2;min-width:0;padding:6px 8px;background:var(--schedule-panel-background,color-mix(in srgb,var(--app-header-background-color,var(--primary-color,#03a9f4)) 55%,var(--card-background-color,#fff)));border:1px solid var(--primary-text-color,#111);border-bottom:0;box-sizing:border-box;display:flex;flex-direction:column}
-    .category-watermark{position:absolute;z-index:0;top:42px;right:12px;max-width:45%;font-size:44px;font-weight:700;line-height:1.1;color:var(--secondary-text-color,#999);opacity:.25;pointer-events:none;overflow-wrap:anywhere;text-align:right}.timeline-region{position:relative;z-index:2}.edit-actions{display:flex;gap:5px;align-items:center;flex-wrap:nowrap;margin-bottom:6px}.edit-actions button{font-size:12px;padding:5px 7px;min-height:36px;white-space:nowrap}
+    .category-watermark{position:absolute;z-index:0;top:42px;right:12px;max-width:45%;font-size:44px;font-weight:700;line-height:1.1;color:var(--secondary-text-color,#999);opacity:.25;pointer-events:none;overflow-wrap:anywhere;text-align:right}.timeline-region{position:relative;z-index:2}.edit-actions{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.edit-actions button{font-size:12px;padding:5px 7px;min-height:36px;white-space:nowrap}
+    .section-meta .tools .activate-now{width:32px;flex:none;padding:0;display:inline-grid;place-items:center;text-align:center}.activate-now ha-icon{--mdc-icon-size:18px;display:block;width:18px;height:18px;line-height:0}.section-meta .tools .activate-now.running{background:#27773b;color:#ffe34f;font-size:10px;letter-spacing:-.25px;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
     .section-meta{display:flex;gap:6px;align-items:center;flex-wrap:nowrap;min-height:36px;margin-bottom:6px}.name{background:transparent;border:0;border-radius:0;color:var(--primary-text-color,#222);font-size:22px;font-weight:500;text-align:left;min-width:0;flex:1;overflow-wrap:anywhere;padding:2px 3px}.name:disabled{opacity:1}.section-meta .tools{margin-left:auto;flex-wrap:nowrap}.section-meta .tools button{font-size:12px;padding:5px 8px;min-height:36px}.section-meta .tools .burger{font-size:21px;line-height:1;padding:5px 8px}
     .entities{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.entity{display:flex;align-items:stretch;margin:0;gap:0;min-width:0}.entity span{flex:1;min-width:0;overflow-wrap:anywhere;border:2px solid var(--primary-text-color,#222);padding:5px 3px;text-align:center;font-size:12px;line-height:1.2;background:var(--ha-card-background,var(--card-background-color,#fff))}.entity button{font-size:11px;padding:4px 3px;min-width:34px;min-height:34px}.entity .setback,.entity .target{max-width:60px;overflow-wrap:anywhere}.entity .setback{background:var(--blue);color:#071820;border-radius:0 6px 6px 0;border:0}.entity .target{background:var(--orange);color:#221000;border-radius:6px 0 0 6px;border:0}.entity button:disabled{opacity:1}.entity .remove{border-radius:5px;min-width:28px;margin-left:3px;padding:3px}small{font-size:10px;display:block}.entity .target small,.entity .setback small{font-size:9px;display:inline}
     .editing .entities{grid-template-columns:repeat(2,minmax(0,1fr))}.editing .entity span{font-size:11px}.editing .entity button{min-width:28px;min-height:34px;padding:4px 2px}.editing .entity .trash-button{min-width:24px;padding:2px;margin-left:1px}.trash-icon{display:block;width:20px;height:20px;flex-shrink:0}.trash-button{background:transparent;color:var(--secondary-text-color,#666);border:0;border-radius:5px;display:grid;place-items:center;cursor:pointer}.trash-button:hover{color:var(--error-color,#b71936);background:color-mix(in srgb,var(--error-color,#b71936) 10%,transparent)}.section-trash{min-width:36px;padding:6px}.section-trash .trash-icon{width:24px;height:24px}.entity-trash .trash-icon{width:15px;height:15px}

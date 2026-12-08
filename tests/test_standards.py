@@ -184,7 +184,7 @@ class StandardsTests(unittest.IsolatedAsyncioTestCase):
     async def test_websocket_mutation_errors_and_handlers(self):
         config_entry = await self.load()
         connection = await self.connection()
-        for error, code in ((Invalid("revision", "stale"), "conflict"), (Invalid("days", "bad"), "validation"), (OSError("disk full"), "operation_failed")):
+        for error, code in ((Invalid("revision", "stale"), "conflict"), (Invalid("days", "bad"), "validation"), (Invalid("schedule_active", "already active"), "schedule_active"), (OSError("disk full"), "operation_failed")):
             await api.mutation(self.hass, connection, {"id": 1}, AsyncMock(side_effect=error))
             self.assertEqual(connection.send_error.call_args.args[1], code)
         for handler, method, message, expected in (
@@ -192,10 +192,11 @@ class StandardsTests(unittest.IsolatedAsyncioTestCase):
             (api.away, "set_away", {"expected_revision": 0, "away": True}, (True, 0)),
             (api.section_enabled, "set_section_enabled", {"expected_revision": 0, "section_id": "id", "enabled": False}, (0, "id", False)),
             (api.enable_band, "enable_band", {"expected_revision": 0, "section_id": "id", "band_id": "band"}, (0, "id", "band")),
+            (api.activation, "set_activation", {"expected_revision": 0, "section_id": "id", "active": True, "minutes": 45}, (0, "id", True, 45)),
         ):
             with patch.object(config_entry.runtime_data, method, AsyncMock()) as action:
                 await handler.__wrapped__(self.hass, connection, {"id": 2, **message})
-                action.assert_awaited_once_with(*expected, **({'defer_dispatch': True} if method in ('set_away', 'set_section_enabled', 'enable_band') else {}))
+                action.assert_awaited_once_with(*expected, **({'defer_dispatch': True} if method != 'save_section' else {}))
             self.assertTrue(connection.send_result.call_args.args[1]["editable"])
         with patch.object(config_entry.runtime_data, "save_section", AsyncMock()) as action:
             section = {"id": "id"}

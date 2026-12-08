@@ -123,6 +123,23 @@ Stop; one-offs skip zero-duration occurrences. A missing solar event skips that
 date rather than inventing a fallback. Solar-driven overlaps use ordinary
 last-command-wins ordering.
 
+## Activate Now
+
+In the schedule editor, select **Activate Now** next to **+ Entity** and **Away included**.
+Choose a default duration from 15 minutes to 6 hours in 15-minute steps, or choose
+**Selectable on activation** to be asked each time. Select **Apply**, then **Save**.
+To remove the lightning button, set the duration to **Off** and save.
+
+The lightning button runs the schedule's Start settings immediately. During a manual
+run, the button turns green and shows the time remaining. Click it again to apply the
+End settings early; otherwise they apply when the timer expires. If a scheduled start or stop takes over, the
+lightning button goes grey and the scheduled transition applies instead. The button
+can't start a run while the schedule is already active, disabled, or suspended by Away.
+
+The deadline survives a Home Assistant restart. Turning off the feature, disabling
+the schedule, or changing its entity list or Start/End settings ends the current run.
+Changing the default duration only affects future runs.
+
 ## Pausing and Away
 
 ### Whole schedule

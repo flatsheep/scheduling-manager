@@ -50,6 +50,12 @@ def identifier(value, path):
         raise Invalid(path, "Expected a UUID") from None
 
 
+def activation_minutes(value, path="minutes"):
+    require(type(value) is int and 15 <= value <= 360 and value % 15 == 0,
+            path, "Choose 15–360 minutes in 15-minute increments")
+    return value
+
+
 def number(value, path):
     require(type(value) in (int, float), path, "Expected a finite number")
     try:
@@ -122,6 +128,8 @@ def validate(model, capabilities):
         section["enabled"] = section.get("enabled", True)
         require(type(section.get("away_enabled", True)) is bool, path + ".away_enabled", "Expected boolean")
         section["away_enabled"] = section.get("away_enabled", True)
+        if "activate_now" in section and section["activate_now"] != "prompt":
+            activation_minutes(section["activate_now"], path + ".activate_now")
         category = section.get("category")
         require(category is None or isinstance(category, str), path + ".category", "Expected a category name or null")
         section["category"] = (category.strip() or None) if category is not None else None

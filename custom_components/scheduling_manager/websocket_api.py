@@ -44,11 +44,17 @@ def visible(manager: Manager, user: User) -> dict[str, Any]:
     }
     result["one_off_status"] = {key: value for key, value in result["one_off_status"].items() if key in visible_bands}
     result["active_schedules"] = {key: value for key, value in result["active_schedules"].items() if key in visible_ids}
+    result["activation_until"] = {key: value for key, value in result["activation_until"].items() if key in visible_ids}
     result["locations"] = entity_locations(manager.hass, model["entity_settings"])
-    result["status"] = {key: value for key, value in result["status"].items() if key in allowed}
+    pending = manager.snapshot["runtime"]["pending"]
+    visible_pending = {key for key, command in pending.items()
+                       if (user.permissions.check_entity(removed["entity_id"], POLICY_READ)
+                           if (removed := command.get("removed_setting")) else key in allowed)}
+    result["status"] = {key: value for key, value in result["status"].items()
+                        if key in visible_pending and user.permissions.check_entity(value["entity_id"], POLICY_READ)}
     result["applying"] = any(
-        key in allowed and key not in manager.snapshot["runtime"]["errors"]
-        for key in manager.snapshot["runtime"]["pending"]
+        key in visible_pending and key not in manager.snapshot["runtime"]["errors"]
+        for key in pending
     )
     result["editable"] = user.is_admin
     return result
@@ -115,7 +121,7 @@ async def mutation(
     try:
         await action(manager)
     except Invalid as err:
-        code = "conflict" if err.path == "revision" else "validation"
+        code = {"revision": "conflict", "schedule_active": "schedule_active"}.get(err.path, "validation")
         connection.send_error(msg["id"], code, str(err))
     except Exception as err:
         connection.send_error(msg["id"], "operation_failed", str(err))
@@ -214,7 +220,24 @@ async def enable_band(hass: HomeAssistant, connection: ActiveConnection, msg: di
     )
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/set_activation",
+        vol.Required("expected_revision"): vol.All(int, vol.Range(min=0)),
+        vol.Required("section_id"): str,
+        vol.Required("active"): bool,
+        vol.Optional("minutes"): int,
+    }
+)
+@websocket_api.async_response
+async def activation(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Toggle a time-limited manual run through the serialized manager."""
+    await mutation(hass, connection, msg, lambda manager: manager.set_activation(
+        msg["expected_revision"], msg["section_id"], msg["active"], msg.get("minutes"), defer_dispatch=True
+    ))
+
+
 def register(hass: HomeAssistant) -> None:
     """Register domain handlers once in async_setup, before any entry runtime."""
-    for handler in (get, capabilities, subscribe, save, away, section_enabled, enable_band):
+    for handler in (get, capabilities, subscribe, save, away, section_enabled, enable_band, activation):
         websocket_api.async_register_command(hass, handler)

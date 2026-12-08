@@ -24,6 +24,8 @@ Manual device adjustments stay in place until the next relevant transition.
   another day's timetable without changing saved settings or commanding devices.
 - **Recurring or one-off bands**, with fixed times or solar events and offsets.
   Temporary bands remove themselves after their cycle completes.
+- **[Activate Now](#activate-now):** start an idle schedule immediately for a set
+  time and see the countdown beside its name.
 - **Visual editing:** drag markers, enter exact times, and use the same card on
   desktop, tablet or phone.
 - **Flexible pauses:** disable schedules, day groups or recurring bands; use Away
@@ -39,7 +41,7 @@ update, restart, add the new integration, then perform the verification restart.
 Action names and the default Away entity change, and device-based automation
 targets need updating. Read the guide before upgrading; do not delete the old entry first.
 
-[Install](#install) · [Quick start](#quick-start) · [One-offs](#one-off-time-bands)
+[Install](#install) · [Quick start](#quick-start) · [Activate Now](#activate-now) · [One-offs](#one-off-time-bands)
 · [Solar times](#fixed-and-solar-time-bands) · [Pausing](#pause-schedules-or-bands)
 · [Away](#away-mode) · [Filters and previews](#categories-filters-and-day-previews)
 · [Automations](#automation-controls) · [User guide](docs/USER_GUIDE.md)
@@ -208,6 +210,7 @@ start of the next. **23:59 as Stop means following midnight**, not a one-minute 
 Use **Category** to group related schedules, such as *Heating* or *Lights*.
 Choose **Away included** if Away should pause this schedule, or **Away excluded**
 if it should continue normally. Both choices become active on Save.
+To add a manual run button, configure [**Activate Now**](#activate-now) here too.
 
 ![Schedule editor actions for Entity, Away participation, Category, Delete, Cancel and Save](docs/images/edit-actions.png)
 
@@ -285,11 +288,35 @@ still apply, but a selected cycle retains its Stop cleanup through disabling or
 Away. Failed Stops remain pending rather than silently expiring.
 See [one-off behaviour and recovery](docs/ONE_OFF_BANDS.md).
 
+## Activate Now
+
+Use **Activate Now** to run an idle schedule without changing its timetable.
+This feature is available on the `main` branch and is not in the published 2.1.0 release.
+
+1. Add or edit a schedule and select **Activate Now** next to **＋ Entity** and
+   **Away included**. The feature is off by default.
+2. Choose a fixed duration from **15 minutes to 6 hours** in 15-minute steps, or
+   choose **Selectable on activation** to pick a duration each time. A fixed setting
+   appears in the editor as, for example, **Activate Now (60m)**.
+3. Select **Apply**, then **Save**. In view mode, a lightning bolt appears just to
+   the left of **Disable**. Click it to apply the schedule's Start settings.
+
+During a manual run, the button turns green and shows the time remaining, such as
+`30m`, `1h`, or `1h30m`. Click it again to apply the Stop settings early; otherwise
+they apply when the timer expires. The lightning bolt returns when the run ends.
+A scheduled start or stop takes over immediately and clears the manual run.
+
+You cannot start a manual run while the schedule is already active, disabled, or
+suspended by Away. The deadline survives a Home Assistant restart. Disabling the
+schedule, entering Away for an included schedule, or saving changes to the entity
+list or Start/Stop settings ends the run. To remove the button, select **Off** in
+the **Activate Now** editor, then **Apply** and **Save**.
+
 ## Pause schedules or bands
 
 | Control | What it does |
 | --- | --- |
-| **Schedule Enable/Disable** | Immediate. Disable applies climate setback, leaves other devices unchanged and pauses new transitions. |
+| **Schedule Enable/Disable** | Immediate. Disable pauses scheduled transitions and applies climate setback. If a manual run is active, its Stop settings also apply. |
 | **Sub-schedule Disable** | Pauses a day group's bands permanently or until a chosen time. Apply, then Save. |
 | **Recurring Band status** | Disables only that shared band, permanently or until a chosen time. Apply, then Save. |
 | **Away** | Pauses participating schedules now, indefinitely or until an automatic return. Excluded schedules continue. |
@@ -339,8 +366,9 @@ excluded schedules keep running normally.
 3. If timed, enter the return date/time in **Home Assistant's timezone**.
 4. Press **Enable Away**. Later, reopen the popup to update it or turn Away off.
 
-Away applies setback to participating thermostats and leaves non-climate devices
-unchanged. Returning resumes currently active **recurring** routines, without
+Away applies setback to participating thermostats. Non-climate devices are left
+unchanged unless Away ends an **Activate Now** run and applies its Stop settings.
+Returning resumes currently active **recurring** routines, without
 replaying one-off Starts. A one-off that already started retains its Stop cleanup.
 
 The Away switch and header control operate the same saved flag. Timed returns

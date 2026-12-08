@@ -13,7 +13,18 @@ import {setbackFor} from './setbacks';
 
 type Popup = {kind: 'name'; value: string} | {kind:'entities'; query: string; selected?: string; target?: number; setback?: number;shared?:boolean; start?:EntityState;end?:EntityState} |
   {kind:'temperature'; key: string; target: boolean; value: number;shared?:boolean} | {kind:'state';key:string;start:boolean;value:EntityState} | {kind:'sub-disable';sub:Sub;disabled:boolean;disableMode:'permanent'|'until';until?:string} | {kind:'band'; band?: Band; start: string; end: string; start_dynamic?:DynamicTime;end_dynamic?:DynamicTime; disabled?:boolean;disableMode?:'permanent'|'until';until?:string;one_off?:boolean; reason: string} | {kind:'subs'} |
-  {kind:'category';choice:string;name:string}|{kind:'filters';filters:ScheduleFilters}|{kind:'preview-subs';sectionId:string}|{kind:'away';mode:'now'|'until';until:string};
+  {kind:'category';choice:string;name:string}|{kind:'filters';filters:ScheduleFilters}|{kind:'preview-subs';sectionId:string}|{kind:'away';mode:'now'|'until';until:string}|
+  {kind:'activation-config';choice:string}|{kind:'activation-start';sectionId:string;minutes:number}|{kind:'activation-notice'};
+
+const activationDurations=Array.from({length:24},(_,i)=>(i+1)*15);
+const alreadyActive='Schedule active already, this feature is to activate a schedule that is not active';
+const minuteMs=60_000;
+
+function activationCountdown(deadline:string) {
+  const minutes=Math.max(0,Math.ceil((Date.parse(deadline)-Date.now())/minuteMs));
+  const hours=Math.floor(minutes/60),rest=minutes%60;
+  return hours?`${hours}h${rest?`${rest}m`:''}`:`${minutes}m`;
+}
 
 export class SchedulingManagerCard extends LitElement {
   static properties = {hass: {attribute:false,noAccessor:true}, saved:{state:true}, draft:{state:true}, popup:{state:true}, confirmation:{state:true}, error:{state:true}, connectionMessage:{state:true}, busy:{state:true}, awayAction:{state:true}, clock:{state:true}, caps:{state:true},filters:{state:true},collapsedCategories:{state:true},sharedTime:{state:true},peek:{state:true}};
@@ -55,6 +66,7 @@ export class SchedulingManagerCard extends LitElement {
   private unsubscribe?: () => void;
   private connection?: Hass['connection'];
   private interval?: ReturnType<typeof setInterval>;
+  private activationTimer?: ReturnType<typeof setTimeout>;
   private epoch = 0;
   private retry?: ReturnType<typeof setTimeout>;
   private retryDelay = 1000;
@@ -90,6 +102,7 @@ export class SchedulingManagerCard extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback(); this.stopConnectionAttempt(); this.unwatchConnection();
     clearInterval(this.interval); document.removeEventListener('visibilitychange',this.resume);
+    clearTimeout(this.activationTimer);
     window.removeEventListener('beforeunload',this.beforeClose);
     document.removeEventListener('pointerdown',this.peekInteraction,true);document.removeEventListener('keydown',this.peekInteraction,true);clearTimeout(this.peekTimer);this.peekTimer=undefined;this.peek=undefined;
     document.removeEventListener('scroll',this.previewLayout,true);window.removeEventListener('resize',this.previewLayout);
@@ -229,6 +242,36 @@ export class SchedulingManagerCard extends LitElement {
       this.saved=await this.hass.callWS<Saved>({type:'scheduling_manager/set_section_enabled',expected_revision:this.saved!.model.revision,section_id:section.id,enabled:section.enabled===false});
     } catch(e){this.fail(e);}finally{this.busy=false;}
   }
+  private toggleActivation(section:Section) {
+    this.hidePeek();this.error='';
+    if(this.saved!.active_schedules?.[section.id]){this.popup={kind:'activation-notice'};return;}
+    if(this.saved!.activation_until?.[section.id]){void this.setActivation(section.id,false);return;}
+    if(section.activate_now==='prompt'){this.popup={kind:'activation-start',sectionId:section.id,minutes:15};return;}
+    void this.setActivation(section.id,true);
+  }
+  private armActivationCountdown() {
+    clearTimeout(this.activationTimer);
+    if(!this.isConnected)return;
+    const now=Date.now();
+    let next=Infinity;
+    for(const deadline of Object.values(this.saved?.activation_until??{})){
+      const remaining=Date.parse(deadline)-now;
+      if(remaining>0)next=Math.min(next,remaining%minuteMs||minuteMs);
+    }
+    if(Number.isFinite(next))this.activationTimer=setTimeout(()=>{
+      this.requestUpdate();this.armActivationCountdown();
+    },next);
+  }
+  private async setActivation(sectionId:string,active:boolean,minutes?:number) {
+    this.busy=true;this.error='';
+    try {
+      this.saved=await this.hass.callWS<Saved>({type:'scheduling_manager/set_activation',expected_revision:this.saved!.model.revision,section_id:sectionId,active,...(minutes!==undefined?{minutes}:{})});
+      if(this.popup?.kind==='activation-start')this.popup=undefined;
+    } catch(e){
+      if((e as {code?:string})?.code==='schedule_active')this.popup={kind:'activation-notice'};
+      else this.fail(e);
+    } finally{this.busy=false;}
+  }
   private addBand(detail:{start:number;end:number;reason?:string;method?:string}) {
     const sub=this.draft!.section.sub_schedules[this.draft!.selected];
     if(sub.bands.length>=10){this.error='Maximum ten bands per sub-schedule.';return;}
@@ -266,6 +309,13 @@ export class SchedulingManagerCard extends LitElement {
   }
   private async applyPopup(event:Event) {
     event.preventDefault();const p=this.popup!;this.error='';
+    if(p.kind==='activation-notice'){this.popup=undefined;return;}
+    if(p.kind==='activation-start'){await this.setActivation(p.sectionId,true,p.minutes);return;}
+    if(p.kind==='activation-config'){
+      if(p.choice==='off')delete this.draft!.section.activate_now;
+      else this.draft!.section.activate_now=p.choice==='prompt'?'prompt':Number(p.choice);
+      this.changed();this.popup=undefined;return;
+    }
     if(p.kind==='away'){
       if(!await this.away(true,p.mode==='until'?p.until:null))return;
     } else if(p.kind==='name') {
@@ -372,6 +422,9 @@ export class SchedulingManagerCard extends LitElement {
     const allDaysAssigned=new Set(section.sub_schedules.flatMap(schedule=>schedule.days)).size===7;
     const away=this.saved!.model.away&&section.away_enabled!==false;
     const enabled=section.enabled!==false;
+    const deadline=this.saved!.active_schedules?.[section.id]?undefined:this.saved!.activation_until?.[section.id];
+    const countdown=deadline?activationCountdown(deadline):undefined;
+    const activationLabel=`Activate Now${typeof section.activate_now==='number'?` (${section.activate_now}m)`:''}`;
     const preview=!editing&&this.peek?.sectionId===section.id?section.sub_schedules.find(schedule=>schedule.id===this.peek!.subId):undefined;
     const displayedSub=preview??sub;
     const displayedSubNumber=displayedSub?section.sub_schedules.indexOf(displayedSub)+1:undefined;
@@ -383,7 +436,7 @@ export class SchedulingManagerCard extends LitElement {
       <div class="schedule-panel">
       <div class="section-meta">
         <button class="name" ?disabled=${!editing} @click=${()=>{const name=prompt('Rename section',section.name);if(name!==null){section.name=name;this.changed();}}}>${section.name}</button>
-        ${!editing?html`<div class="tools"><button class=${enabled?'disable':'enable'} ?disabled=${!this.saved!.editable||this.busy} aria-label=${`${enabled?'Disable':'Enable'} ${section.name}`} title=${enabled?'Suspend this schedule; climate entities receive setback':'Resume this schedule; apply active start values'} @click=${()=>this.toggleSection(section)}>${enabled?'Disable':'Enable'}</button><button class="burger" ?disabled=${!this.saved!.editable||this.busy} aria-label=${`Edit ${section.name}`} @click=${()=>this.edit(section)}><ha-icon icon="mdi:cog" aria-hidden="true"></ha-icon></button></div>`:nothing}
+        ${!editing?html`<div class="tools">${section.activate_now!==undefined?html`<button class=${`activate-now ${countdown?'running':'disable'}`} ?disabled=${!this.saved!.editable||this.busy||!enabled||away} aria-pressed=${!!countdown} aria-label=${`Activate Now: ${section.name}`} aria-description=${countdown?`${countdown} remaining. Press to end manual activation.`:nothing} title=${!enabled?'Enable this schedule first':away?'This schedule is suspended by Away':countdown?`${countdown} remaining · End manual activation`:activationLabel} @click=${()=>this.toggleActivation(section)}>${countdown?html`<span>${countdown}</span>`:html`<ha-icon icon="mdi:lightning-bolt" aria-hidden="true"></ha-icon>`}</button>`:nothing}<button class=${enabled?'disable':'enable'} ?disabled=${!this.saved!.editable||this.busy} aria-label=${`${enabled?'Disable':'Enable'} ${section.name}`} title=${enabled?'Suspend this schedule; climate entities receive setback':'Resume this schedule; apply active start values'} @click=${()=>this.toggleSection(section)}>${enabled?'Disable':'Enable'}</button><button class="burger" ?disabled=${!this.saved!.editable||this.busy} aria-label=${`Edit ${section.name}`} @click=${()=>this.edit(section)}><ha-icon icon="mdi:cog" aria-hidden="true"></ha-icon></button></div>`:nothing}
       </div>
       ${section.entities.length>6?html`<div class="entity-scroll-controls"><span>${section.entities.length} entities</span><button aria-label=${`Scroll ${section.name} entities up`} @click=${(e:Event)=>this.scrollEntities(e,-1)}>↑</button><button aria-label=${`Scroll ${section.name} entities down`} @click=${(e:Event)=>this.scrollEntities(e,1)}>↓</button></div>`:nothing}
       <div class=${`entity-list ${section.entities.length>6?'overflowing':''}`} role="region" aria-label=${`${section.name} entities`} tabindex=${section.entities.length>6?'0':'-1'}><div class="entities">${section.entities.map(member=>{
@@ -394,7 +447,7 @@ export class SchedulingManagerCard extends LitElement {
         const climate=setting.entity_id.startsWith('climate.');
         return html`<div class="entity">${climate?temp(member.target!,true):state(member.start_state!,true)}<span title=${setting.entity_id}>${liveState?.attributes.friendly_name??cap?.name??setting.entity_id}${!available?html`<small>Unavailable · cached settings</small>`:nothing}</span>${climate?temp(setbackFor(member,setting)!,false):state(member.end_state!,false)}${editing?html`<button class="trash-button entity-trash" aria-label=${`Remove ${setting.entity_id}`} title="Remove entity from section" @click=${async()=>{if(await this.ask('Remove this entity on Save?')){section.entities=section.entities.filter(m=>m.entity_key!==member.entity_key);this.changed();}}}>${this.trashIcon()}</button>`:nothing}</div>`;
       })}</div></div>
-      ${editing?html`<div class="edit-footer"><div class="edit-actions"><button class="add" @click=${this.addEntity}>＋ Entity</button><button class=${section.away_enabled!==false?'selected':'disable'} aria-label="Schedule Away participation" aria-pressed=${section.away_enabled!==false} @click=${()=>{section.away_enabled=section.away_enabled===false;this.changed();}}>Away ${section.away_enabled!==false?'included':'excluded'}</button></div><div class="edit-bottom"><button class="category-button" aria-label="Assign category" @click=${()=>{this.popup={kind:'category',choice:section.category?`category:${section.category}`:'none',name:''};}}>Category${section.category?`: ${section.category}`:''}</button><div class="tools"><button class="trash-button section-trash" aria-label="Delete section" title="Delete schedule section" @click=${async()=>{if(await this.ask('Delete this whole section on Save?')){this.draft!.deleted=true;this.changed();}}}>${this.trashIcon()}</button><button ?disabled=${this.busy} @click=${()=>this.discard()}>Cancel</button><button class="save" ?disabled=${this.busy||!!draftError(draft!,this.caps)} @click=${this.save}>Save</button></div></div></div>`:nothing}
+      ${editing?html`<div class="edit-footer"><div class="edit-actions"><button class="add" @click=${this.addEntity}>＋ Entity</button><button class=${section.away_enabled!==false?'selected':'disable'} aria-label="Schedule Away participation" aria-pressed=${section.away_enabled!==false} @click=${()=>{section.away_enabled=section.away_enabled===false;this.changed();}}>Away ${section.away_enabled!==false?'included':'excluded'}</button><button class=${section.activate_now!==undefined?'selected':'disable'} aria-pressed=${section.activate_now!==undefined} @click=${()=>{this.error='';this.popup={kind:'activation-config',choice:String(section.activate_now??'prompt')};}}>${activationLabel}</button></div><div class="edit-bottom"><button class="category-button" aria-label="Assign category" @click=${()=>{this.popup={kind:'category',choice:section.category?`category:${section.category}`:'none',name:''};}}>Category${section.category?`: ${section.category}`:''}</button><div class="tools"><button class="trash-button section-trash" aria-label="Delete section" title="Delete schedule section" @click=${async()=>{if(await this.ask('Delete this whole section on Save?')){this.draft!.deleted=true;this.changed();}}}>${this.trashIcon()}</button><button ?disabled=${this.busy} @click=${()=>this.discard()}>Cancel</button><button class="save" ?disabled=${this.busy||!!draftError(draft!,this.caps)} @click=${this.save}>Save</button></div></div></div>`:nothing}
       </div>
       <div class="timeline-region" data-preview-scope=${section.id}>
         ${!editing?html`<div class="view-days" role="list" aria-label="Schedule days">${days.map((label,day)=>{
@@ -520,8 +573,11 @@ export class SchedulingManagerCard extends LitElement {
       };
       return html`<div class="fixed-time" role="group" aria-label=${`${label} time`}><select aria-label=${`${label} hour`} .value=${live(pad(hour))} @change=${(e:Event)=>change('hour',e)}>${Array.from({length:24},(_,h)=>html`<option value=${pad(h)} ?selected=${h===hour}>${pad(h)}</option>`)}</select><span aria-hidden="true">:</span><select aria-label=${`${label} minute`} .value=${live(pad(minute))} @change=${(e:Event)=>change('minute',e)}>${minutes.map(m=>html`<option value=${pad(m)} ?selected=${m===minute}>${pad(m)}</option>`)}</select></div>`;
     };
-    return html`<div class="backdrop"><div class=${`dialog popup-${p.kind}`} role="dialog" aria-modal="true" aria-label=${p.kind==='away'?'Away mode':'Schedule editor'} @keydown=${(e:KeyboardEvent)=>{if(e.key==='Escape'&&!this.busy){this.popup=undefined;}if(e.key==='Tab'){const controls=Array.from(this.shadowRoot!.querySelectorAll<HTMLElement>('.dialog button:not(:disabled),.dialog input:not(:disabled),.dialog select:not(:disabled)')).filter(node=>!(node instanceof HTMLInputElement&&node.type==='radio'&&!node.checked));const index=controls.indexOf(this.shadowRoot!.activeElement as HTMLElement);if(e.shiftKey&&index===0){controls.at(-1)?.focus();e.preventDefault();}else if(!e.shiftKey&&index===controls.length-1){controls[0]?.focus();e.preventDefault();}}}}><form @submit=${this.applyPopup}>
-      <h3>${p.kind==='name'?'New schedule':p.kind==='entities'?'Add entity':p.kind==='temperature'?'Edit temperature':p.kind==='state'?'Edit state':p.kind==='band'?'Time band':p.kind==='category'?'Schedule category':p.kind==='filters'?'Filter schedules':p.kind==='away'?'Away mode':'Sub-schedules'}</h3>
+    const activationPopup=p.kind==='activation-config'||p.kind==='activation-start'||p.kind==='activation-notice';
+    return html`<div class="backdrop"><div class=${`dialog popup-${p.kind}`} role="dialog" aria-modal="true" aria-label=${activationPopup?'Activate Now':p.kind==='away'?'Away mode':'Schedule editor'} @keydown=${(e:KeyboardEvent)=>{if(e.key==='Escape'&&!this.busy){this.popup=undefined;}if(e.key==='Tab'){const controls=Array.from(this.shadowRoot!.querySelectorAll<HTMLElement>('.dialog button:not(:disabled),.dialog input:not(:disabled),.dialog select:not(:disabled)')).filter(node=>!(node instanceof HTMLInputElement&&node.type==='radio'&&!node.checked));const index=controls.indexOf(this.shadowRoot!.activeElement as HTMLElement);if(e.shiftKey&&index===0){controls.at(-1)?.focus();e.preventDefault();}else if(!e.shiftKey&&index===controls.length-1){controls[0]?.focus();e.preventDefault();}}}}><form @submit=${this.applyPopup}>
+      <h3>${activationPopup?'Activate Now':p.kind==='name'?'New schedule':p.kind==='entities'?'Add entity':p.kind==='temperature'?'Edit temperature':p.kind==='state'?'Edit state':p.kind==='band'?'Time band':p.kind==='category'?'Schedule category':p.kind==='filters'?'Filter schedules':p.kind==='away'?'Away mode':'Sub-schedules'}</h3>
+      ${p.kind==='activation-notice'?html`<p>${alreadyActive}</p>`:nothing}
+      ${p.kind==='activation-config'||p.kind==='activation-start'?html`<label>${p.kind==='activation-config'?'Default duration':'Activate for'}<select ?disabled=${this.busy} .value=${live(String(p.kind==='activation-config'?p.choice:p.minutes))} @change=${(e:Event)=>{const value=(e.target as HTMLSelectElement).value;if(p.kind==='activation-config')p.choice=value;else p.minutes=Number(value);}}>${p.kind==='activation-config'?html`<option value="off">Off</option><option value="prompt">Selectable on activation</option>`:nothing}${activationDurations.map(minutes=>html`<option value=${minutes}>${minutes}m</option>`)}</select></label>`:nothing}
       ${p.kind==='away'?html`<p class="away-help">Starts now. Choose when normal scheduling resumes.</p><label class=${`away-choice ${p.mode==='now'?'chosen':''}`}><input type="radio" name="away-duration" aria-label="Away now" .checked=${p.mode==='now'} @change=${()=>{p.mode='now';this.requestUpdate();}}><span><strong>Now</strong><small>Until I turn it off</small></span></label><label class=${`away-choice ${p.mode==='until'?'chosen':''}`}><input type="radio" name="away-duration" aria-label="Away until" .checked=${p.mode==='until'} @change=${()=>{p.mode='until';this.requestUpdate();}}><span><strong>Until…</strong><small>Return automatically</small></span></label>${p.mode==='until'?html`<label>Return date and time<input aria-label="Away return date and time" required type="datetime-local" step="60" min=${localDateTime(this.saved!.timezone,new Date(Date.now()+60000))} .value=${live(p.until)} @input=${(e:Event)=>{p.until=(e.target as HTMLInputElement).value;}}></label><p class="away-timezone">Times use ${this.saved!.timezone}.</p>`:nothing}${this.saved!.model.away?html`<button type="button" class="away-off" ?disabled=${this.busy} @click=${async()=>{if(await this.away(false))this.popup=undefined;}}>Turn Away off</button>`:nothing}`:nothing}
       ${p.kind==='name'?html`<label>Name<input autofocus required aria-label="Schedule name" .value=${p.value} @input=${(e:Event)=>{p.value=(e.target as HTMLInputElement).value;}}></label>`:nothing}
       ${p.kind==='temperature'?html`${numeric(p.target?'Target':p.shared?'Shared setback':'Setback','value',p.value)}${!p.target?this.sharingField(p,'value',p.key):nothing}<p>Range ${cap?.min}–${cap?.max}; step ${cap?.step}. Unavailable devices use cached capabilities.</p>`:nothing}
@@ -550,7 +606,7 @@ export class SchedulingManagerCard extends LitElement {
       ${p.kind==='subs'?html`<div class="choices">${this.draft!.section.sub_schedules.map((sub,i)=>html`<button type="button" class=${i===this.draft!.selected?'selected':''} @click=${()=>{this.draft!.selected=i;this.changed();this.popup=undefined;}}>${this.subLabel(sub,i)}: ${sub.days.map(d=>days[d]).join(', ')||'No days yet'}</button>`)}</div>`:nothing}
       ${p.kind==='category'?html`<label>Category<select aria-label="Category" .value=${p.choice} @change=${(e:Event)=>{this.popup={...p,choice:(e.target as HTMLSelectElement).value};}}><option value="none" ?selected=${p.choice==='none'}>Unassigned</option>${categories([...this.saved!.model.schedules,this.draft!.section]).map(name=>html`<option value=${`category:${name}`} ?selected=${p.choice===`category:${name}`}>${name}</option>`)}<option value="new" ?selected=${p.choice==='new'}>Create new category…</option></select></label>${p.choice==='new'?html`<label>New category<input aria-label="New category" required .value=${p.name} @input=${(e:Event)=>{p.name=(e.target as HTMLInputElement).value;}}></label>`:nothing}`:nothing}
       ${p.kind==='filters'?this.filterFields(p):nothing}
-      ${p.kind==='away'&&this.awayAction?html`<p role="status" class="away-progress">${this.awayAction==='on'?'Setting Away…':'Resuming active schedules…'}</p>`:nothing}${this.error?html`<p role="alert" class="error">${this.error}</p>`:nothing}<div class="popup-actions"><div class="tools"><button type="button" ?disabled=${this.busy} @click=${()=>{this.popup=undefined;this.error='';}}>Cancel</button><button class="save" type="submit" ?disabled=${this.busy}>${p.kind==='subs'?'Done':p.kind==='away'?this.saved!.model.away?'Update Away':'Enable Away':'Apply'}</button></div>${p.kind==='band'&&p.band?html`<button type="button" class="trash-button popup-trash" aria-label="Delete time band" title="Delete time band" @click=${async()=>{if(await this.removeBand(p.band!))this.popup=undefined;}}>${this.trashIcon()}</button>`:nothing}</div>
+      ${p.kind==='away'&&this.awayAction?html`<p role="status" class="away-progress">${this.awayAction==='on'?'Setting Away…':'Resuming active schedules…'}</p>`:nothing}${this.error?html`<p role="alert" class="error">${this.error}</p>`:nothing}<div class="popup-actions"><div class="tools">${p.kind==='activation-notice'?nothing:html`<button type="button" ?disabled=${this.busy} @click=${()=>{this.popup=undefined;this.error='';}}>Cancel</button>`}<button class="save" type="submit" ?disabled=${this.busy}>${p.kind==='activation-notice'?'OK':p.kind==='activation-start'?'Activate':p.kind==='subs'?'Done':p.kind==='away'?this.saved!.model.away?'Update Away':'Enable Away':'Apply'}</button></div>${p.kind==='band'&&p.band?html`<button type="button" class="trash-button popup-trash" aria-label="Delete time band" title="Delete time band" @click=${async()=>{if(await this.removeBand(p.band!))this.popup=undefined;}}>${this.trashIcon()}</button>`:nothing}</div>
     </form></div></div>`;
   }
   private filterFields(p:Extract<Popup,{kind:'filters'}>){
@@ -563,6 +619,7 @@ export class SchedulingManagerCard extends LitElement {
     });
   }
   protected updated(changes:Map<string,unknown>) {
+    if(changes.has('saved'))this.armActivationCountdown();
     if(changes.has('draft'))this.shadowRoot?.querySelectorAll<LitElement>('hsm-timeline').forEach(t=>t.requestUpdate());
     if(changes.has('popup')&&this.popup)this.shadowRoot?.querySelector<HTMLElement>('.dialog input:not([type="radio"]),.dialog input[type="radio"]:checked,.dialog select,.dialog button')?.focus();
     if(changes.has('confirmation')&&this.confirmation)this.shadowRoot?.querySelector<HTMLElement>('.confirm button')?.focus();
@@ -615,7 +672,8 @@ export class SchedulingManagerCard extends LitElement {
     header{position:sticky;top:var(--header-height,0px);z-index:5}
     section{position:relative;display:grid;grid-template-columns:354px minmax(0,1fr);gap:0;border-bottom:2px solid var(--primary-text-color,#111);padding:0;align-items:stretch}section::after{content:'';position:absolute;left:0;right:0;bottom:-2px;height:2px;background:var(--primary-text-color,#111);z-index:2;pointer-events:none}
     .schedule-panel{position:relative;z-index:2;min-width:0;padding:6px 8px;background:var(--schedule-panel-background,color-mix(in srgb,var(--app-header-background-color,var(--primary-color,#03a9f4)) 55%,var(--card-background-color,#fff)));border:1px solid var(--primary-text-color,#111);border-bottom:0;box-sizing:border-box;display:flex;flex-direction:column}
-    .category-watermark{position:absolute;z-index:0;top:42px;right:12px;max-width:45%;font-size:44px;font-weight:700;line-height:1.1;color:var(--secondary-text-color,#999);opacity:.25;pointer-events:none;overflow-wrap:anywhere;text-align:right}.timeline-region{position:relative;z-index:2}.edit-actions{display:flex;gap:5px;align-items:center;flex-wrap:nowrap;margin-bottom:6px}.edit-actions button{font-size:12px;padding:5px 7px;min-height:36px;white-space:nowrap}
+    .category-watermark{position:absolute;z-index:0;top:42px;right:12px;max-width:45%;font-size:44px;font-weight:700;line-height:1.1;color:var(--secondary-text-color,#999);opacity:.25;pointer-events:none;overflow-wrap:anywhere;text-align:right}.timeline-region{position:relative;z-index:2}.edit-actions{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.edit-actions button{font-size:12px;padding:5px 7px;min-height:36px;white-space:nowrap}
+    .section-meta .tools .activate-now{width:32px;flex:none;padding:0;display:inline-grid;place-items:center;text-align:center}.activate-now ha-icon{--mdc-icon-size:18px;display:block;width:18px;height:18px;line-height:0}.section-meta .tools .activate-now.running{background:#27773b;color:#ffe34f;font-size:10px;letter-spacing:-.25px;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
     .section-meta{display:flex;gap:6px;align-items:center;flex-wrap:nowrap;min-height:36px;margin-bottom:6px}.name{background:transparent;border:0;border-radius:0;color:var(--primary-text-color,#222);font-size:22px;font-weight:500;text-align:left;min-width:0;flex:1;overflow-wrap:anywhere;padding:2px 3px}.name:disabled{opacity:1}.section-meta .tools{margin-left:auto;flex-wrap:nowrap}.section-meta .tools button{font-size:12px;padding:5px 8px;min-height:36px}.section-meta .tools .burger{font-size:21px;line-height:1;padding:5px 8px}
     .entities{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.entity{display:flex;align-items:stretch;margin:0;gap:0;min-width:0}.entity span{flex:1;min-width:0;overflow-wrap:anywhere;border:2px solid var(--primary-text-color,#222);padding:5px 3px;text-align:center;font-size:12px;line-height:1.2;background:var(--ha-card-background,var(--card-background-color,#fff))}.entity button{font-size:11px;padding:4px 3px;min-width:34px;min-height:34px}.entity .setback,.entity .target{max-width:60px;overflow-wrap:anywhere}.entity .setback{background:var(--blue);color:#071820;border-radius:0 6px 6px 0;border:0}.entity .target{background:var(--orange);color:#221000;border-radius:6px 0 0 6px;border:0}.entity button:disabled{opacity:1}.entity .remove{border-radius:5px;min-width:28px;margin-left:3px;padding:3px}small{font-size:10px;display:block}.entity .target small,.entity .setback small{font-size:9px;display:inline}
     .editing .entities{grid-template-columns:repeat(2,minmax(0,1fr))}.editing .entity span{font-size:11px}.editing .entity button{min-width:28px;min-height:34px;padding:4px 2px}.editing .entity .trash-button{min-width:24px;padding:2px;margin-left:1px}.trash-icon{display:block;width:20px;height:20px;flex-shrink:0}.trash-button{background:transparent;color:var(--secondary-text-color,#666);border:0;border-radius:5px;display:grid;place-items:center;cursor:pointer}.trash-button:hover{color:var(--error-color,#b71936);background:color-mix(in srgb,var(--error-color,#b71936) 10%,transparent)}.section-trash{min-width:36px;padding:6px}.section-trash .trash-icon{width:24px;height:24px}.entity-trash .trash-icon{width:15px;height:15px}

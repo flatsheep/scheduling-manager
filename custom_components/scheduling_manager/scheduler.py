@@ -26,10 +26,11 @@ from .storage import inspect_store
 from . import one_off
 from .setbacks import setback, prepare_members, initialise_pools
 from .ordering import place as place_display
-from .validation import Invalid, away_time, identifier, require, temperature, validate
+from .validation import Invalid, activation_minutes, away_time, identifier, require, temperature, validate
 
 _LOGGER = logging.getLogger(__name__)
 UNTIL_UNSET = object()
+ALREADY_ACTIVE = "Schedule active already, this feature is to activate a schedule that is not active"
 CAPABILITY_FIELDS = ("options", "supported_features", "min", "max", "step", "min_temp", "max_temp",
                      "target_temp_step", "operation_list", "unit_of_measurement", "pattern",
                      "has_date", "has_time", "code_arm_required", "code_format")
@@ -136,13 +137,17 @@ class Manager:
         migrated = canonical != self.model or "away_targets" not in self.snapshot["runtime"]
         self.snapshot["model"] = canonical
         self.snapshot["capabilities"] = cache_valid(current, cached, entity_ids)
-        self._reindex()
         runtime = self.snapshot["runtime"]
         runtime.setdefault("away_targets", {})
+        activations = runtime.get("activations", {})
+        require(isinstance(activations, dict), "storage.activations", "Invalid activation journal")
+        for deadline in activations.values():
+            away_time(deadline)
         require(dt_util.parse_datetime(runtime.get("cursor", "")) is not None, "storage.cursor", "Invalid progress cursor")
         for field in ("normal", "pre_away", "away_logical", "pending", "errors", "away_targets"):
             require(isinstance(runtime.get(field), dict), f"storage.{field}", "Invalid journal")
         require(type(runtime.get("sequence")) is int, "storage.sequence", "Invalid sequence")
+        self._reindex()
         self.unsubscribers.extend([
             self.hass.bus.async_listen("state_changed", self._state_changed),
             self.hass.bus.async_listen("entity_registry_updated", self._registry_changed),
@@ -161,8 +166,7 @@ class Manager:
         await self.tick()
         async with self.lock:
             caps = self.capabilities(set(self.entity_keys))
-            available = {key for key, setting in self.model["entity_settings"].items()
-                          if caps.get(setting["entity_id"], {}).get("available")}
+            available = {key for eid, keys in self.entity_keys.items() if caps.get(eid, {}).get("available") for key in keys}
             await self._drain(available)
 
     async def stop(self) -> None:
@@ -194,7 +198,8 @@ class Manager:
         solar_times = {str(day): {event: self.solar(day, event) for event in SOLAR_EVENTS}
                        for day in (today + timedelta(days=i) for i in range(8))}
         return {"model": deepcopy(self.model), "timezone": self.snapshot["runtime"]["zone"], "one_off_status": one_off_status,
-                 "solar_times": solar_times,
+                  "solar_times": solar_times,
+                  "activation_until": dict(self.snapshot["runtime"].get("activations", {})),
                 "active_schedules": {section["id"]: not away_for(self.model, section) and
                                       section_active(section, self.zone, now, self.solar)
                                      for section in self.model["schedules"]},
@@ -228,15 +233,22 @@ class Manager:
         return read_capabilities(self.hass, self.snapshot["capabilities"], entity_ids)
 
     def _reindex(self):
-        signature = tuple((key, setting["entity_id"]) for key, setting in self.model["entity_settings"].items())
+        settings = self.model["entity_settings"]
+        orphans = {key: command["removed_setting"] for key, command in self.snapshot["runtime"]["pending"].items()
+                   if "removed_setting" in command}
+        signature = tuple((key, setting["entity_id"]) for group in (orphans, settings) for key, setting in group.items())
         if signature == self._index_signature:
             return
         self._index_signature = signature
-        self.entity_keys = {eid: {key} for key, eid in signature}
+        self.entity_keys = {}
+        for key, eid in signature:
+            self.entity_keys.setdefault(eid, set()).add(key)
         self.entity_domains = {eid.split(".", 1)[0] for eid in self.entity_keys}
 
     async def _persist(self, candidate):
         entity_ids = {setting["entity_id"] for setting in candidate["model"]["entity_settings"].values()}
+        entity_ids.update(command["removed_setting"]["entity_id"] for command in candidate["runtime"]["pending"].values()
+                          if "removed_setting" in command)
         candidate["capabilities"] = cache_valid({}, candidate["capabilities"], entity_ids)
         try:
             await self.store.async_save(candidate)
@@ -276,6 +288,8 @@ class Manager:
         if overdue:
             when = now
         if deadline := self.model.get("away_until"):
+            when = min(when, max(now, away_time(deadline)))
+        for deadline in self.snapshot["runtime"].get("activations", {}).values():
             when = min(when, max(now, away_time(deadline)))
         for section in self.model["schedules"]:
             for sub in section["sub_schedules"]:
@@ -318,7 +332,8 @@ class Manager:
     def _cancel_source_pending(self, candidate, source, keys=None):
         runtime = candidate["runtime"]
         removed = {k for k, c in runtime["pending"].items() if c.get("source") == source and (keys is None or k in keys)
-                   and not (c.get("one_off_id") and c.get("endpoint") == "end")}
+                   and not (c.get("one_off_id") and c.get("endpoint") == "end")
+                   and not (c.get("removed_setting") or c.get("activation_away_end"))}
         for key in removed:
             runtime["pending"].pop(key, None)
             runtime["errors"].pop(key, None)
@@ -363,17 +378,66 @@ class Manager:
                 # Retain the captured Away value for any remaining participants.
                 record["section_id"] = None
 
-    def _record_events(self, candidate, events, skip_state_sources=frozenset(), value_model=None, skip_all_sources=frozenset()):
+    def _activation_endpoint(self, candidate, section, endpoint, value_model=None, *, entering_away=False):
+        model = candidate["model"]
+        value_model = value_model or model
+        for member in section["entities"]:
+            key = member["entity_key"]
+            unit = member_unit(member, endpoint)
+            value = member_value(value_model, member, endpoint)
+            if key in model["entity_settings"]:
+                self._normal(candidate, key, value, section["id"], control="activate_now",
+                             **({"state_unit": unit} if unit is not None else {}))
+                self._desired(candidate, key, value, section["id"], unit)
+                if entering_away and not climate(model, key):
+                    candidate["runtime"]["pending"][key]["activation_away_end"] = True
+            else:
+                # The old membership still needs its End after an atomic Save,
+                # even if the entity no longer appears in any schedule.
+                runtime = candidate["runtime"]
+                runtime["sequence"] += 1
+                runtime["errors"].pop(key, None)
+                command = {"temperature" if climate(value_model, key) else "state": deepcopy(value),
+                           "source": section["id"], "sequence": runtime["sequence"],
+                           "removed_setting": deepcopy(value_model["entity_settings"][key])}
+                if unit is not None:
+                    command["state_unit"] = unit
+                runtime["pending"][key] = command
+
+    def _drop_activation(self, candidate, section_id):
+        runtime = candidate["runtime"]
+        if activations := runtime.get("activations"):
+            deadline = activations.pop(section_id, None)
+            if not activations:
+                runtime.pop("activations")
+            return deadline
+        return None
+
+    def _expire_activations(self, candidate, through, *, inclusive=True):
+        activations = candidate["runtime"].get("activations", {})
+        for deadline, section_id in sorted((away_time(at), sid) for sid, at in activations.items()):
+            if deadline > through or (deadline == through and not inclusive):
+                break
+            self._drop_activation(candidate, section_id)
+            section = next((s for s in candidate["model"]["schedules"] if s["id"] == section_id), None)
+            if section is not None:
+                self._activation_endpoint(candidate, section, "end")
+
+    def _record_events(self, candidate, events, skip_state_sources=frozenset(), value_model=None, skip_all_sources=frozenset(), through=None):
         """Journal ordered logical progress without writes or physical actions."""
         runtime = candidate["runtime"]
         value_model = value_model or candidate["model"]
         for source in skip_state_sources:
-            self._cancel_source_pending(candidate, source, {key for key in runtime["pending"] if not climate(candidate["model"], key)})
+            self._cancel_source_pending(candidate, source, {key for key in runtime["pending"] if key in candidate["model"]["entity_settings"] and not climate(candidate["model"], key)})
         batches = []
         for event in events:
+            if runtime.get("activations"):
+                self._expire_activations(candidate, event.instant, inclusive=False)
             if event.one_off and event.section["id"] in skip_all_sources and not any(
                     b["id"] == event.band_id and b.get("one_off_run") for _, _, b in one_off.bands(candidate["model"])):
                 continue
+            if runtime.get("activations") and event.section["id"] not in skip_all_sources:
+                self._drop_activation(candidate, event.section["id"])
             one_off.record(candidate, event)
             event_model = {**value_model, "entity_settings": event.one_off["settings"]} if event.one_off else value_model
             cleanup = bool(event.one_off and event.endpoint == "end")
@@ -395,6 +459,8 @@ class Manager:
                 if event.one_off:
                     runtime["pending"][key].update(one_off_id=event.band_id, endpoint=event.endpoint)
                 batches.append((key, deepcopy(runtime["pending"][key]), event))
+        if through is not None:
+            self._expire_activations(candidate, through)
         return batches
 
     async def _advance(self, now, skip_state_sources=frozenset(), skip_all_sources=frozenset(), skip_one_off_ids=frozenset()):
@@ -403,15 +469,16 @@ class Manager:
         self._ensure_away_targets(candidate, now)
         runtime = candidate["runtime"]
         cursor = dt_util.parse_datetime(runtime["cursor"])
-        if now <= cursor:
+        due = any(away_time(at) <= now for at in runtime.get("activations", {}).values())
+        if now <= cursor and not due:
             return
         events = compile_events(candidate["model"], self.zone, cursor, now, self.solar)
         events = [event for event in events if event.band_id not in skip_one_off_ids]
         # Ordinary same-instant batches retain each command, except DST collapse.
         # Late timers/downtime coalesce to each entity's final desired command.
-        live = events and (now - events[0].instant).total_seconds() < 2
-        batches = self._record_events(candidate, events, skip_state_sources, skip_all_sources=skip_all_sources)
-        runtime["cursor"] = now.isoformat()
+        live = events and not due and (now - events[0].instant).total_seconds() < 2
+        batches = self._record_events(candidate, events, skip_state_sources, skip_all_sources=skip_all_sources, through=now)
+        runtime["cursor"] = max(now, cursor).isoformat()
         await self._persist(candidate)  # desired journal exists before service calls
         if live:
             # A spring gap collapses multiple distinct local times onto one UTC
@@ -439,13 +506,14 @@ class Manager:
                 self._notify()
 
     async def _send(self, key, command):
-        setting = self.model["entity_settings"].get(key)
+        setting = command.get("removed_setting") or self.model["entity_settings"].get(key)
         if not setting or self.closed:
             return
         eid = setting["entity_id"]
+        is_climate = eid.startswith("climate.")
         source = next((s for s in self.model["schedules"] if s["id"] == command.get("source")), None)
         cleanup = command.get("one_off_id") and command.get("endpoint") == "end"
-        if source and away_for(self.model, source) and not climate(self.model, key) and not cleanup:
+        if source and away_for(self.model, source) and not is_climate and not cleanup and not (command.get("activation_away_end") or command.get("removed_setting")):
             candidate = deepcopy(self.snapshot)
             self._cancel_source_pending(candidate, source["id"], {key})
             await self._persist(candidate)
@@ -457,14 +525,14 @@ class Manager:
         try:
             if cap is None or not cap["available"]:
                 raise Invalid(eid, "Entity unavailable; newest transition is pending")
-            if climate(self.model, key):
+            if is_climate:
                 requested = self._away_value(self.snapshot, key, command["temperature"]) if source and away_for(self.model, source) else command["temperature"]
                 service, data = "set_temperature", {"temperature": temperature(requested, cap, eid)}
             else:
                 if cap.get("kind") == "number" and "state_unit" in command:
                     require(command["state_unit"] == (cap.get("unit") or ""), eid, "Entity unit changed; choose the state value again")
                 service, data = state_action(command["state"], cap, eid)
-            unchanged = command.get("only_if_changed") and climate(self.model, key) and type(cap.get("current")) in (int, float) and cap["current"] == data["temperature"]
+            unchanged = command.get("only_if_changed") and is_climate and type(cap.get("current")) in (int, float) and cap["current"] == data["temperature"]
             if not unchanged:
                 async with asyncio.timeout(20):
                     await self.hass.services.async_call(cap.get("service_domain", eid.split(".", 1)[0]), service,
@@ -536,6 +604,46 @@ class Manager:
         except Invalid:
             return False
 
+    async def set_activation(self, expected_revision, section_id, active, minutes=None, defer_dispatch=False):
+        """Start or stop a manual run without changing the saved configuration."""
+        async with self.lock:
+            require(not self.closed, "manager", "Integration unloaded")
+            identifier(section_id, "section_id")
+            require(type(active) is bool, "active", "Expected boolean")
+            now = dt_util.utcnow()
+            await self._advance(now)
+            require(type(expected_revision) is int and expected_revision == self.model["revision"],
+                    "revision", "Conflict: reload saved state")
+            candidate = deepcopy(self.snapshot)
+            section = next((s for s in candidate["model"]["schedules"] if s["id"] == section_id), None)
+            if section is None:
+                raise Invalid("section_id", "Unknown section")
+            mode = section.get("activate_now")
+            require(mode is not None, "activate_now", "Enable Activate Now in the schedule editor first")
+            activations = candidate["runtime"].setdefault("activations", {})
+            if active:
+                require(section.get("enabled", True), "activate_now", "Enable this schedule first")
+                require(not away_for(candidate["model"], section), "activate_now", "This schedule is suspended by Away")
+                require(not section_active(section, self.zone, now, self.solar), "schedule_active", ALREADY_ACTIVE)
+                if section_id in activations:
+                    return self.public()
+                if mode != "prompt":
+                    require(minutes is None, "minutes", "This schedule has a fixed duration")
+                duration = activation_minutes(minutes if mode == "prompt" else mode)
+                activations[section_id] = (now + timedelta(minutes=duration)).isoformat()
+            elif not self._drop_activation(candidate, section_id):
+                return self.public()
+            self._activation_endpoint(candidate, section, "start" if active else "end")
+            await self._persist(candidate)
+            self.generation += 1
+            self._arm()
+            self._notify()
+            if defer_dispatch:
+                self._queue_dispatch()
+            else:
+                await self._dispatch_committed()
+            return self.public()
+
     async def save_section(self, expected_revision, operation, section_id, section=None, settings=None, display_position=None):
         async with self.lock:
             require(not self.closed, "manager", "Integration unloaded")
@@ -546,7 +654,7 @@ class Manager:
                     "display_position", "Expected a nonnegative integer")
             require(expected_revision == self.model["revision"], "revision", "Conflict: reload saved state; your unsaved changes are retained")
             cancelled_one_off = one_off.edited_ids(self.model, section_id, section if operation == "upsert" else None)
-            if any(one_off.bands(self.model)):
+            if any(one_off.bands(self.model)) or self.snapshot["runtime"].get("activations"):
                 await self._advance(dt_util.utcnow(), skip_one_off_ids=cancelled_one_off)
                 await self._finish_one_off()
                 require(expected_revision == self.model["revision"], "revision", "Conflict: reload saved state; your unsaved changes are retained")
@@ -660,10 +768,18 @@ class Manager:
             for field in ("normal", "pre_away", "away_logical", "pending"):
                 candidate["runtime"][field] = {
                     k: v for k, v in candidate["runtime"][field].items()
-                    if k in valid_keys and v.get("one_off_id") not in cancelled_one_off
-                    and (not execution_changed or v.get("source") != section_id or v.get("one_off_id"))
+                    if (k in valid_keys or v.get("removed_setting")) and v.get("one_off_id") not in cancelled_one_off
+                    and (not execution_changed or v.get("source") != section_id or v.get("one_off_id") or v.get("removed_setting"))
                 }
             candidate["runtime"]["errors"] = {k: v for k, v in candidate["runtime"]["errors"].items() if k in candidate["runtime"]["pending"]}
+            pending = candidate["runtime"]["pending"]
+            restored_keys = {setting["entity_id"]: key for key, setting in model["entity_settings"].items()}
+            for key, command in list(pending.items()):
+                if (removed := command.get("removed_setting")) and (restored := restored_keys.get(removed["entity_id"])):
+                    pending.pop(key)
+                    if restored not in pending:
+                        pending[restored] = command
+                    candidate["runtime"]["errors"].pop(key, None)
             if execution_changed:
                 # The edited source has a cutover, not a retroactive start. Other
                 # sources must retain overdue progress in the same atomic commit.
@@ -672,6 +788,25 @@ class Manager:
                     overdue = [event for event in compile_events(self.model, self.zone, previous_cursor, through, self.solar)
                                if event.section["id"] != section_id]
                     self._record_events(candidate, overdue, value_model=self.model)
+            activation_ended = False
+            if candidate["runtime"].get("activations"):
+                by_id = {s["id"]: s for s in model["schedules"]}
+                for old_section in self.model["schedules"]:
+                    sid = old_section["id"]
+                    if sid not in candidate["runtime"].get("activations", {}):
+                        continue
+                    new_section = by_id.get(sid)
+                    if new_section is None:
+                        self._drop_activation(candidate, sid)
+                        continue
+                    members_changed = execution_section(old_section)["entities"] != execution_section(new_section)["entities"]
+                    scheduled = section_active(new_section, self.zone, now, self.solar)
+                    entering_away = away_for(model, new_section)
+                    if members_changed or scheduled or entering_away or "activate_now" not in new_section:
+                        self._drop_activation(candidate, sid)
+                        if members_changed or entering_away or not scheduled:
+                            self._activation_endpoint(candidate, old_section, "end", self.model, entering_away=entering_away)
+                            activation_ended = True
             if model["away"]:
                 included = self._away_climate(model)
                 old_targets = self.snapshot["runtime"].get("away_targets", {})
@@ -716,7 +851,7 @@ class Manager:
                     await self._advance(now)
                 except Exception:
                     _LOGGER.exception("Cutover endpoint journal failed")
-            if execution_changed:
+            if execution_changed or activation_ended:
                 await self._dispatch_committed()
             return self.public()
 
@@ -784,6 +919,7 @@ class Manager:
             candidate["model"]["revision"] += 1
             if (was_disabled and section.get("enabled", True) and not away_for(candidate["model"], section)
                     and band_active(sub, band, self.zone, now, self.solar)):
+                self._drop_activation(candidate, section_id)
                 for member in section["entities"]:
                     key = member["entity_key"]
                     value = member_value(candidate["model"], member, "start")
@@ -822,11 +958,14 @@ class Manager:
             section["enabled"] = enabled
             candidate["model"]["revision"] += 1
             runtime = candidate["runtime"]
+            manual = not enabled and self._drop_activation(candidate, section_id)
             self._cancel_source_pending(candidate, section_id)
             for field in ("normal", "pre_away", "away_logical"):
                 runtime[field] = {k: v for k, v in runtime[field].items() if v.get("source") != section_id}
             active = section_active(section, self.zone, dt_util.utcnow(), self.solar, recurring_only=True)
-            for member in section["entities"]:
+            if manual:
+                self._activation_endpoint(candidate, section, "end")
+            for member in ([] if manual else section["entities"]):
                 key = member["entity_key"]
                 if not climate(candidate["model"], key) and (not enabled or not active):
                     continue
@@ -866,6 +1005,8 @@ class Manager:
         for section in candidate["model"]["schedules"]:
             if section.get("away_enabled", True):
                 self._cancel_source_pending(candidate, section["id"])
+                if enabled and self._drop_activation(candidate, section["id"]):
+                    self._activation_endpoint(candidate, section, "end", entering_away=True)
         affected = self._away_climate(candidate["model"])
         self._cancel_source_pending(candidate, "away", affected)
         if enabled:
@@ -900,16 +1041,16 @@ class Manager:
         cursor = dt_util.parse_datetime(runtime["cursor"])
         if expiry > cursor:
             events = compile_events(candidate["model"], self.zone, cursor, expiry, self.solar)
-            self._record_events(candidate, events)
+            self._record_events(candidate, events, through=expiry)
             runtime["cursor"] = expiry.isoformat()
         self._apply_away(candidate, False, expiry)
         cursor = dt_util.parse_datetime(runtime["cursor"])
         if now > cursor:
             events = compile_events(candidate["model"], self.zone, cursor, now, self.solar)
-            self._record_events(candidate, events)
+            self._record_events(candidate, events, through=now)
             runtime["cursor"] = now.isoformat()
         for key, command in runtime["pending"].items():
-            if climate(candidate["model"], key):
+            if "temperature" in command:
                 command["only_if_changed"] = True
         await self._persist(candidate)
         self.generation += 1
@@ -1015,9 +1156,9 @@ class Manager:
             if self.closed:
                 return
             caps = self.capabilities({eid for eid in self.entity_keys if eid.split(".", 1)[0] == domain})
-            keys = {key for key, setting in self.model["entity_settings"].items()
-                    if setting["entity_id"].split(".", 1)[0] == domain and
-                    caps.get(setting["entity_id"], {}).get("available") and caps.get(setting["entity_id"], {}).get("supported")}
+            keys = {key for eid, registered in self.entity_keys.items()
+                    if eid.split(".", 1)[0] == domain and caps.get(eid, {}).get("available")
+                    and caps[eid].get("supported") for key in registered}
             await self._drain(keys)
             self._notify()
 
@@ -1051,7 +1192,10 @@ class Manager:
             candidate = deepcopy(self.snapshot)
             changed = False
             registry = er.async_get(self.hass)
-            for setting in candidate["model"]["entity_settings"].values():
+            settings = list(candidate["model"]["entity_settings"].values())
+            settings.extend(command["removed_setting"] for command in candidate["runtime"]["pending"].values()
+                            if "removed_setting" in command)
+            for setting in settings:
                 entry = registry.async_get(setting["registry_id"]) if setting.get("registry_id") else None
                 if entry and setting["entity_id"] != entry.entity_id:
                     old = setting["entity_id"]
@@ -1062,7 +1206,13 @@ class Manager:
                     changed = True
             if candidate["runtime"]["zone"] != zone_name:
                 candidate["runtime"]["zone"] = zone_name
-                candidate["runtime"]["cursor"] = dt_util.utcnow().isoformat()
+                now = dt_util.utcnow()
+                candidate["runtime"]["cursor"] = now.isoformat()
+                for section in candidate["model"]["schedules"]:
+                    if (section["id"] in candidate["runtime"].get("activations", {})
+                            and section_active(section, zone, now, SolarTimes(self.hass, zone))):
+                        self._drop_activation(candidate, section["id"])
+                        self._cancel_source_pending(candidate, section["id"])
                 changed = True
             if changed:
                 candidate["model"]["revision"] += 1

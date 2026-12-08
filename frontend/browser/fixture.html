@@ -58,6 +58,14 @@ const hass={states:Object.fromEntries(caps.map(c=>[c.entity_id,{attributes:{frie
   mock.writes.push(structuredClone(msg));
   if(mock.fail)throw new Error('Mock storage failure');
   if(msg.expected_revision!==mock.saved.model.revision)throw new Error('Conflict: saved state changed elsewhere');
+  if(msg.type.endsWith('/set_activation')){
+    if(msg.active&&mock.saved.active_schedules[msg.section_id])throw {code:'schedule_active'};
+    const activations=mock.saved.activation_until??={};
+    const section=mock.saved.model.schedules.find(s=>s.id===msg.section_id);
+    if(msg.active)activations[msg.section_id]=new Date(Date.now()+60000*(msg.minutes??section.activate_now)).toISOString();
+    else delete activations[msg.section_id];
+    notify();return structuredClone(mock.saved);
+  }
   if(msg.type.endsWith('/set_away')){
     mock.saved.model.away=msg.away;
     if(!msg.away||msg.until===null)delete mock.saved.model.away_until;

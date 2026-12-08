@@ -16,6 +16,82 @@ async function pointAt(timeline:Locator,minute:number,y=70) {
   return timeline.locator('svg').evaluate((svg:SVGSVGElement,point)=>{const axis=svg.querySelector<SVGLineElement>('.axis')!;const screen=new DOMPoint(axis.x1.baseVal.value+point.minute/1440*(axis.x2.baseVal.value-axis.x1.baseVal.value),point.y).matrixTransform(svg.getScreenCTM()!);return{x:screen.x,y:screen.y};},{minute,y});
 }
 test.beforeEach(async({page})=>{await page.clock.install({time:new Date('2026-07-06T10:00:00Z')});await page.goto('/');await expect(page.getByRole('heading',{name:'Scheduling Manager',exact:true})).toBeVisible();});
+test('Activate Now can be configured, run for a fixed duration, stopped, and turned off',async({page})=>{
+  const lightning=page.getByRole('button',{name:'Activate Now: Schedule 1',exact:true});
+  const edit=page.getByRole('button',{name:'Edit Schedule 1',exact:true});
+  await expect(lightning).toHaveCount(0);
+  await edit.click();
+  await page.getByRole('button',{name:'Activate Now',exact:true}).click();
+  const duration=page.getByRole('combobox',{name:'Default duration'});
+  await expect(duration.locator('option')).toHaveCount(26);
+  await duration.selectOption('60');
+  await page.getByRole('button',{name:'Apply',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Activate Now (60m)',exact:true})).toHaveAttribute('aria-pressed','true');
+  await page.getByRole('button',{name:'Save',exact:true}).click();
+  await expect(lightning).toHaveAttribute('aria-pressed','false');
+  await expect(lightning).toHaveCSS('width','32px');
+  await expect(lightning.locator('xpath=following-sibling::button[1]')).toHaveText('Disable');
+  await lightning.click();
+  await expect(lightning).toHaveAttribute('aria-pressed','true');
+  await expect(lightning).toHaveText('1h');
+  await expect(lightning).toHaveCSS('background-color','rgb(39, 119, 59)');
+  await expect(lightning).toHaveCSS('color','rgb(255, 227, 79)');
+  expect(await page.evaluate(()=>(window as any).mock.writes.at(-1))).toMatchObject({type:'scheduling_manager/set_activation',active:true});
+  expect(await page.evaluate(()=>(window as any).mock.writes.at(-1))).not.toHaveProperty('minutes');
+  await lightning.click();
+  await expect(lightning).toHaveAttribute('aria-pressed','false');
+  await edit.click();
+  await page.getByRole('button',{name:'Activate Now (60m)',exact:true}).click();
+  await duration.selectOption('off');
+  await page.getByRole('button',{name:'Apply',exact:true}).click();
+  await page.getByRole('button',{name:'Save',exact:true}).click();
+  await expect(lightning).toHaveCount(0);
+});
+test('Activate Now countdown ticks without a server update and centres the label and idle bolt',async({page})=>{
+  await page.evaluate(()=>{
+    const mock=(window as any).mock,section=mock.saved.model.schedules[0];
+    section.activate_now=90;
+    mock.saved.activation_until={[section.id]:new Date(Date.now()+90*60_000).toISOString()};
+    mock.notify();
+  });
+  const button=page.getByRole('button',{name:'Activate Now: Schedule 1',exact:true});
+  const expectCentred=async(selector:string)=>{
+    const offset=await button.evaluate((el,selector)=>{
+      const button=el.getBoundingClientRect(),content=el.querySelector(selector)!.getBoundingClientRect();
+      return Math.max(Math.abs(button.x+button.width/2-content.x-content.width/2),Math.abs(button.y+button.height/2-content.y-content.height/2));
+    },selector);
+    expect(offset).toBeLessThan(0.5);
+  };
+  await expect(button).toHaveText('1h30m');
+  await expect(button.locator('ha-icon')).toHaveCount(0);
+  await expectCentred('span');
+  await page.clock.fastForward(30*60_000);
+  await expect(button).toHaveText('1h');
+  await page.clock.fastForward(30*60_000);
+  await expect(button).toHaveText('30m');
+  await button.click();
+  await expect(button.locator('ha-icon')).toHaveAttribute('icon','mdi:lightning-bolt');
+  await expectCentred('ha-icon');
+});
+test('Activate Now prompts on demand and refuses a schedule that is already active',async({page})=>{
+  await page.evaluate(()=>{const mock=(window as any).mock;mock.saved.model.schedules[0].activate_now='prompt';mock.notify();});
+  const lightning=page.getByRole('button',{name:'Activate Now: Schedule 1',exact:true});
+  const dialog=page.getByRole('dialog',{name:'Activate Now',exact:true});
+  await lightning.click();
+  const duration=dialog.getByRole('combobox',{name:'Activate for'});
+  await expect(duration.locator('option')).toHaveCount(24);
+  await expect(duration).toHaveValue('15');
+  await duration.selectOption('360');
+  await dialog.getByRole('button',{name:'Activate',exact:true}).click();
+  await expect(lightning).toHaveAttribute('aria-pressed','true');
+  expect(await page.evaluate(()=>(window as any).mock.writes.at(-1))).toMatchObject({active:true,minutes:360});
+  await page.evaluate(()=>{const mock=(window as any).mock;const section=mock.saved.model.schedules[0];section.sub_schedules[0].bands[0].start_minute=600;section.sub_schedules[0].bands[0].end_minute=700;delete mock.saved.activation_until[section.id];mock.notify();});
+  await expect(lightning).toHaveAttribute('aria-pressed','false');
+  await lightning.click();
+  await expect(dialog).toContainText('Schedule active already, this feature is to activate a schedule that is not active');
+  await dialog.getByRole('button',{name:'OK',exact:true}).click();
+  expect(await page.evaluate(()=>(window as any).mock.writes.length)).toBe(1);
+});
 test('sub-schedule disable modal isolates Apply until Save and persists day styling',async({page})=>{
   await page.getByRole('button',{name:'Edit Schedule 1',exact:true}).click();
   await page.getByRole('button',{name:'Disable sub-schedule',exact:true}).click();
@@ -463,11 +539,12 @@ test('checkbox filters multi-select, cancel, clear/select all and turn the heade
   await button.click();await page.screenshot({path:'../artifacts/category-checkbox-filter.png',fullPage:true});
 });
 test('edit footer actions remain in one row at desktop and narrow phone widths',async({page})=>{
+  await page.evaluate(()=>{const mock=(window as any).mock;mock.saved.model.schedules[0].activate_now=360;mock.notify();});
   await page.getByRole('button',{name:'Edit Schedule 1',exact:true}).click();
   for(const width of [1600,390,320]){
     await page.setViewportSize({width,height:1050});
     const boxes=await page.locator('.editing .edit-actions button').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return{x:r.x,y:r.y,right:r.right};}));
-    expect(boxes).toHaveLength(2);expect(boxes.every(b=>Math.abs(b.y-boxes[0].y)<1)).toBe(true);expect(boxes[1].right).toBeLessThanOrEqual(width);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    expect(boxes).toHaveLength(3);expect(boxes.every(b=>Math.abs(b.y-boxes[0].y)<1)).toBe(true);expect(boxes[2].right).toBeLessThanOrEqual(width);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   }
   await expect(page.locator('.editing .entity span').first()).toHaveCSS('font-size','11px');await page.screenshot({path:'../artifacts/compact-phone-edit.png',fullPage:true});
 });
@@ -554,7 +631,7 @@ test('reference edit layout keeps trash left of Cancel, paired memberships and b
   await expect(panel.locator('.section-meta .trash-icon')).toHaveCount(0);await expect(panel.locator('.edit-bottom .section-trash .trash-icon')).toHaveCount(1);await expect(panel.locator('.entity .trash-icon')).toHaveCount(4);
   const boxes=await panel.locator('.entity').evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return{x:r.x,y:r.y,bottom:r.bottom};}));expect(Math.abs(boxes[0].y-boxes[1].y)).toBeLessThan(1);expect(boxes[1].x).toBeGreaterThan(boxes[0].x);expect(Math.abs(boxes[2].y-boxes[3].y)).toBeLessThan(1);
   const header=(await panel.locator('.section-meta').boundingBox())!,footer=(await panel.locator('.edit-footer').boundingBox())!;expect(header.y+header.height).toBeLessThanOrEqual(boxes[0].y+1);expect(footer.y).toBeGreaterThanOrEqual(Math.max(...boxes.map(b=>b.bottom)));
-  await expect(panel.locator('.edit-actions button')).toHaveText(['＋ Entity','Away included']);await expect(panel.locator('.edit-bottom .tools button')).toHaveText(['','Cancel','Save']);
+  await expect(panel.locator('.edit-actions button')).toHaveText(['＋ Entity','Away included','Activate Now']);await expect(panel.locator('.edit-bottom .tools button')).toHaveText(['','Cancel','Save']);
   await page.screenshot({path:'../artifacts/reference-edit-desktop.png',fullPage:true});
   await page.getByRole('button',{name:'Remove climate.kitchen',exact:true}).click();await page.getByRole('button',{name:'No',exact:true}).click();await expect(panel.locator('.entity')).toHaveCount(4);
   await page.getByRole('button',{name:'Remove climate.kitchen',exact:true}).click();await page.getByRole('button',{name:'Yes',exact:true}).click();await expect(panel.locator('.entity')).toHaveCount(3);expect(await page.evaluate(()=>(window as any).mock.writes.length)).toBe(0);

@@ -251,6 +251,20 @@ Since backend 1.9.2, explicit Enable/Disable skips already-correct climate targe
 
 Global Away affects only sections with `away_enabled: true`. Entry queues only needed climate setback changes; included normal endpoints are suspended without repeating setbacks. Exit resumes only active participating schedules in saved order, skipping already-correct climate targets. Inactive/disabled schedules are not commanded. The card's Away API acknowledges after durable commit and delivers pending work asynchronously under the serialized lock; `applying` indicates authorized pending work still being delivered. Errors remain in runtime status. Success returns canonical state with a new revision. Repeating the flag is idempotent. Save/Cancel cannot undo the toggle; stale Saves conflict. Storage failure before commit leaves the flag unchanged.
 
+## `scheduling_manager/set_activation` (administrator)
+
+Fields: `section_id` (UUID), `expected_revision` (current model revision), `active`
+(boolean), and `minutes` (required to start when the saved mode is `"prompt"`;
+omit for a fixed duration). Durations must be integers from 15 to 360, in 15-minute
+steps. Schedule Save accepts optional `activate_now` as one of those integers or
+`"prompt"`; omit the field to disable the feature.
+
+Mutation replies, get and subscribe include `activation_until`, a map of visible
+schedule IDs to UTC deadlines. Manual activity is separate from `active_schedules`
+and does not change the model revision. Starting inside a scheduled window fails
+with `schedule_active`. A scheduled endpoint supersedes the manual run without
+issuing a second End. Manual starts and stops are journalled before device dispatch.
+
 ## Programmatic Disabled controls (added in 1.11.0)
 
 The integration exposes native Disabled switches for schedules, sub-schedules and bands, and
