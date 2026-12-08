@@ -104,7 +104,7 @@ threshold. No crash is ignored/retried; production HA dependencies are unchanged
 ## Removal and recovery
 
 1. Back up HA if schedules may be needed later.
-2. Remove Scheduling Manager through Settings → Devices & services. Unload
+2. Remove Visual Scheduler through Settings → Devices & services. Unload
    stops its scheduling; it issues no device commands or target restoration.
 3. Its automatically registered frontend module is removed on unload. Remove
    its dashboard card if unused, then uninstall through HACS to remove the

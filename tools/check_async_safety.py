@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 
 from homeassistant.core import HomeAssistant
+from homeassistant.config_entries import ConfigEntries
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from custom_components.scheduling_manager.scheduler import Manager
@@ -67,6 +68,8 @@ async def check(config_dir):
     hass.config.time_zone = "Pacific/Chatham"
     hass.config.latitude = -43.95
     hass.config.longitude = -176.55
+    hass.config_entries = ConfigEntries(hass, {})
+    await hass.config_entries.async_initialize()
     dr.async_setup(hass)
     await dr.async_load(hass, load_empty=True)
     await er.async_get(hass).async_load()

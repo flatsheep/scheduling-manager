@@ -624,6 +624,59 @@ var l3 = e4(class extends i5 {
   }
 });
 
+// node_modules/lit-html/directives/repeat.js
+var u4 = (e5, s5, t5) => {
+  const r5 = /* @__PURE__ */ new Map();
+  for (let l4 = s5; l4 <= t5; l4++) r5.set(e5[l4], l4);
+  return r5;
+};
+var c4 = e4(class extends i5 {
+  constructor(e5) {
+    if (super(e5), e5.type !== t3.CHILD) throw Error("repeat() can only be used in text expressions");
+  }
+  dt(e5, s5, t5) {
+    let r5;
+    void 0 === t5 ? t5 = s5 : void 0 !== s5 && (r5 = s5);
+    const l4 = [], o5 = [];
+    let i7 = 0;
+    for (const s6 of e5) l4[i7] = r5 ? r5(s6, i7) : i7, o5[i7] = t5(s6, i7), i7++;
+    return { values: o5, keys: l4 };
+  }
+  render(e5, s5, t5) {
+    return this.dt(e5, s5, t5).values;
+  }
+  update(s5, [t5, r5, c5]) {
+    const d3 = M2(s5), { values: p4, keys: a3 } = this.dt(t5, r5, c5);
+    if (!Array.isArray(d3)) return this.ut = a3, p4;
+    const h4 = this.ut ??= [], v3 = [];
+    let m3, y3, x2 = 0, j2 = d3.length - 1, k2 = 0, w2 = p4.length - 1;
+    for (; x2 <= j2 && k2 <= w2; ) if (null === d3[x2]) x2++;
+    else if (null === d3[j2]) j2--;
+    else if (h4[x2] === a3[k2]) v3[k2] = u3(d3[x2], p4[k2]), x2++, k2++;
+    else if (h4[j2] === a3[w2]) v3[w2] = u3(d3[j2], p4[w2]), j2--, w2--;
+    else if (h4[x2] === a3[w2]) v3[w2] = u3(d3[x2], p4[w2]), v2(s5, v3[w2 + 1], d3[x2]), x2++, w2--;
+    else if (h4[j2] === a3[k2]) v3[k2] = u3(d3[j2], p4[k2]), v2(s5, d3[x2], d3[j2]), j2--, k2++;
+    else if (void 0 === m3 && (m3 = u4(a3, k2, w2), y3 = u4(h4, x2, j2)), m3.has(h4[x2])) if (m3.has(h4[j2])) {
+      const e5 = y3.get(a3[k2]), t6 = void 0 !== e5 ? d3[e5] : null;
+      if (null === t6) {
+        const e6 = v2(s5, d3[x2]);
+        u3(e6, p4[k2]), v3[k2] = e6;
+      } else v3[k2] = u3(t6, p4[k2]), v2(s5, d3[x2], t6), d3[e5] = null;
+      k2++;
+    } else h3(d3[j2]), j2--;
+    else h3(d3[x2]), x2++;
+    for (; k2 <= w2; ) {
+      const e5 = v2(s5, v3[w2 + 1]);
+      u3(e5, p4[k2]), v3[k2++] = e5;
+    }
+    for (; x2 <= j2; ) {
+      const e5 = d3[x2++];
+      null !== e5 && h3(e5);
+    }
+    return this.ut = a3, p3(s5, v3), E;
+  }
+});
+
 // src/dynamic.ts
 var solarEvents = [["sunrise", "Sunrise"], ["sunset", "Sunset"], ["dawn", "Dawn"], ["dusk", "Dusk"], ["noon", "Solar noon"], ["midnight", "Solar midnight"]];
 function validDynamic(value) {
@@ -655,6 +708,78 @@ function solarDate(zone, weekday, date = /* @__PURE__ */ new Date()) {
   return local.toISOString().slice(0, 10);
 }
 
+// src/categories.ts
+var allFilters = () => ({ categories: null, areas: null, floors: null, activity: null });
+var categoryKey = (section) => section.category?.trim() ? `category:${section.category.trim()}` : "none";
+function categories(sections) {
+  return [...new Set(sections.map((section) => section.category?.trim()).filter((name) => !!name))].sort((a3, b3) => a3.localeCompare(b3));
+}
+function categoryOptions(sections) {
+  return [...sections.some((section) => categoryKey(section) === "none") ? ["none"] : [], ...categories(sections).map((name) => `category:${name}`)];
+}
+function normalizeFilter(selection, options) {
+  if (selection === null) return null;
+  const retained = [...new Set(selection)].filter((value) => options.includes(value));
+  return retained.length === options.length || selection.length > 0 && retained.length === 0 ? null : retained;
+}
+function filterOptions(sections, locations = {}) {
+  const locationOptions = (dimension) => {
+    const found = /* @__PURE__ */ new Map();
+    for (const section of sections) for (const member of section.entities) {
+      const location = locations[member.entity_key], id = location?.[`${dimension}_id`];
+      const value = id ? `${dimension}:${id}` : "none";
+      found.set(value, id ? location[`${dimension}_name`] ?? id : dimension === "area" ? "No Area" : "No Floor");
+    }
+    return [...found].map(([value, label]) => ({ value, label })).sort((a3, b3) => a3.value === "none" ? -1 : b3.value === "none" ? 1 : a3.label.localeCompare(b3.label));
+  };
+  return {
+    categories: categoryOptions(sections).map((value) => ({ value, label: value === "none" ? "Unassigned" : value.slice(9) })),
+    areas: locationOptions("area"),
+    floors: locationOptions("floor"),
+    activity: [{ value: "active", label: "Active now" }, { value: "inactive", label: "Inactive now" }]
+  };
+}
+function normalizeFilters(filters, options) {
+  return Object.fromEntries(Object.entries(options).map(([key, values]) => [key, normalizeFilter(filters[key], values.map((value) => value.value))]));
+}
+function isFiltered(filters) {
+  return Object.values(filters).some((value) => value !== null);
+}
+function visibleSchedules(sections, filters, locations = {}, active = {}, editingId) {
+  const includes = (selection, value) => selection === null || selection.includes(value);
+  return sections.filter((section) => section.id === editingId || includes(filters.categories, categoryKey(section)) && includes(filters.activity, active[section.id] ? "active" : "inactive") && (filters.areas === null && filters.floors === null || section.entities.some((member) => {
+    const location = locations[member.entity_key];
+    return includes(filters.areas, location?.area_id ? `area:${location.area_id}` : "none") && includes(filters.floors, location?.floor_id ? `floor:${location.floor_id}` : "none");
+  })));
+}
+function categoryGroups(sections, active = {}, preview) {
+  const groups = /* @__PURE__ */ new Map();
+  for (const section of sections) {
+    const key = categoryKey(section);
+    if (!groups.has(key)) groups.set(key, { key, name: section.category?.trim() || "Unassigned", sections: [], active: 0 });
+    const group = groups.get(key);
+    group.sections.push(section);
+    if (active[section.id]) group.active++;
+  }
+  for (const group of groups.values()) {
+    const positions = new Map(group.sections.map((section, index) => [section.id, index]));
+    group.sections.sort((a3, b3) => (a3.display_order ?? positions.get(a3.id)) - (b3.display_order ?? positions.get(b3.id)));
+    if (preview) {
+      const at = group.sections.findIndex((section) => section.id === preview.id);
+      if (at !== -1) {
+        const [edited] = group.sections.splice(at, 1);
+        group.sections.splice(Math.max(0, Math.min(preview.position, group.sections.length)), 0, edited);
+      }
+    }
+  }
+  return [...groups.values()];
+}
+
+// src/setbacks.ts
+function setbackFor(member, setting) {
+  return member.setback_shared ? setting.setback : member.setback ?? setting.setback;
+}
+
 // src/draft.ts
 function uuid() {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
@@ -678,13 +803,16 @@ function newSub() {
   return { id: uuid(), days: [], bands: [] };
 }
 function begin(model, section, name = "") {
+  const value = section ? clone(section) : { id: uuid(), name, enabled: true, away_enabled: true, entities: [], sub_schedules: [newSub()] };
+  const peers = categoryGroups(model.schedules).find((group) => group.key === categoryKey(value))?.sections ?? [];
   return {
-    section: section ? clone(section) : { id: uuid(), name, enabled: true, away_enabled: true, entities: [], sub_schedules: [newSub()] },
+    section: value,
     settings: clone(model.entity_settings),
     revision: model.revision,
     selected: 0,
     deleted: false,
-    isNew: !section
+    isNew: !section,
+    display_position: section ? Math.max(0, peers.findIndex((peer) => peer.id === section.id)) : peers.length
   };
 }
 function bandError(sub, start, end, except, definition) {
@@ -752,7 +880,7 @@ function draftError(draft, caps) {
       if (cap.kind === "number" && [member.start_unit, member.end_unit].some((unit) => unit !== void 0 && unit !== (cap.unit ?? ""))) return `Unit changed; choose both values again for ${cap.name}.`;
       continue;
     }
-    for (const value of [setting.setback, member.target]) {
+    for (const value of [setbackFor(member, setting), member.target]) {
       if (!value) return `Choose temperatures for ${cap.name}.`;
       if (value.unit === cap.unit && !validTemperature(value.value, cap)) return `Correct temperature for ${cap.name}.`;
     }
@@ -780,115 +908,6 @@ function viewTitle(element) {
   }
   return "";
 }
-
-// src/categories.ts
-var allFilters = () => ({ categories: null, areas: null, floors: null, activity: null });
-var categoryKey = (section) => section.category?.trim() ? `category:${section.category.trim()}` : "none";
-function categories(sections) {
-  return [...new Set(sections.map((section) => section.category?.trim()).filter((name) => !!name))].sort((a3, b3) => a3.localeCompare(b3));
-}
-function categoryOptions(sections) {
-  return [...sections.some((section) => categoryKey(section) === "none") ? ["none"] : [], ...categories(sections).map((name) => `category:${name}`)];
-}
-function normalizeFilter(selection, options) {
-  if (selection === null) return null;
-  const retained = [...new Set(selection)].filter((value) => options.includes(value));
-  return retained.length === options.length || selection.length > 0 && retained.length === 0 ? null : retained;
-}
-function filterOptions(sections, locations = {}) {
-  const locationOptions = (dimension) => {
-    const found = /* @__PURE__ */ new Map();
-    for (const section of sections) for (const member of section.entities) {
-      const location = locations[member.entity_key], id = location?.[`${dimension}_id`];
-      const value = id ? `${dimension}:${id}` : "none";
-      found.set(value, id ? location[`${dimension}_name`] ?? id : dimension === "area" ? "No Area" : "No Floor");
-    }
-    return [...found].map(([value, label]) => ({ value, label })).sort((a3, b3) => a3.value === "none" ? -1 : b3.value === "none" ? 1 : a3.label.localeCompare(b3.label));
-  };
-  return {
-    categories: categoryOptions(sections).map((value) => ({ value, label: value === "none" ? "Unassigned" : value.slice(9) })),
-    areas: locationOptions("area"),
-    floors: locationOptions("floor"),
-    activity: [{ value: "active", label: "Active now" }, { value: "inactive", label: "Inactive now" }]
-  };
-}
-function normalizeFilters(filters, options) {
-  return Object.fromEntries(Object.entries(options).map(([key, values]) => [key, normalizeFilter(filters[key], values.map((value) => value.value))]));
-}
-function isFiltered(filters) {
-  return Object.values(filters).some((value) => value !== null);
-}
-function visibleSchedules(sections, filters, locations = {}, active = {}, editingId) {
-  const includes = (selection, value) => selection === null || selection.includes(value);
-  return sections.filter((section) => section.id === editingId || includes(filters.categories, categoryKey(section)) && includes(filters.activity, active[section.id] ? "active" : "inactive") && (filters.areas === null && filters.floors === null || section.entities.some((member) => {
-    const location = locations[member.entity_key];
-    return includes(filters.areas, location?.area_id ? `area:${location.area_id}` : "none") && includes(filters.floors, location?.floor_id ? `floor:${location.floor_id}` : "none");
-  })));
-}
-function categoryGroups(sections, active = {}) {
-  const groups = /* @__PURE__ */ new Map();
-  for (const section of sections) {
-    const key = categoryKey(section);
-    if (!groups.has(key)) groups.set(key, { key, name: section.category?.trim() || "Unassigned", sections: [], active: 0 });
-    const group = groups.get(key);
-    group.sections.push(section);
-    if (active[section.id]) group.active++;
-  }
-  return [...groups.values()];
-}
-
-// node_modules/lit-html/directives/repeat.js
-var u4 = (e5, s5, t5) => {
-  const r5 = /* @__PURE__ */ new Map();
-  for (let l4 = s5; l4 <= t5; l4++) r5.set(e5[l4], l4);
-  return r5;
-};
-var c4 = e4(class extends i5 {
-  constructor(e5) {
-    if (super(e5), e5.type !== t3.CHILD) throw Error("repeat() can only be used in text expressions");
-  }
-  dt(e5, s5, t5) {
-    let r5;
-    void 0 === t5 ? t5 = s5 : void 0 !== s5 && (r5 = s5);
-    const l4 = [], o5 = [];
-    let i7 = 0;
-    for (const s6 of e5) l4[i7] = r5 ? r5(s6, i7) : i7, o5[i7] = t5(s6, i7), i7++;
-    return { values: o5, keys: l4 };
-  }
-  render(e5, s5, t5) {
-    return this.dt(e5, s5, t5).values;
-  }
-  update(s5, [t5, r5, c5]) {
-    const d3 = M2(s5), { values: p4, keys: a3 } = this.dt(t5, r5, c5);
-    if (!Array.isArray(d3)) return this.ut = a3, p4;
-    const h4 = this.ut ??= [], v3 = [];
-    let m3, y3, x2 = 0, j2 = d3.length - 1, k2 = 0, w2 = p4.length - 1;
-    for (; x2 <= j2 && k2 <= w2; ) if (null === d3[x2]) x2++;
-    else if (null === d3[j2]) j2--;
-    else if (h4[x2] === a3[k2]) v3[k2] = u3(d3[x2], p4[k2]), x2++, k2++;
-    else if (h4[j2] === a3[w2]) v3[w2] = u3(d3[j2], p4[w2]), j2--, w2--;
-    else if (h4[x2] === a3[w2]) v3[w2] = u3(d3[x2], p4[w2]), v2(s5, v3[w2 + 1], d3[x2]), x2++, w2--;
-    else if (h4[j2] === a3[k2]) v3[k2] = u3(d3[j2], p4[k2]), v2(s5, d3[x2], d3[j2]), j2--, k2++;
-    else if (void 0 === m3 && (m3 = u4(a3, k2, w2), y3 = u4(h4, x2, j2)), m3.has(h4[x2])) if (m3.has(h4[j2])) {
-      const e5 = y3.get(a3[k2]), t6 = void 0 !== e5 ? d3[e5] : null;
-      if (null === t6) {
-        const e6 = v2(s5, d3[x2]);
-        u3(e6, p4[k2]), v3[k2] = e6;
-      } else v3[k2] = u3(t6, p4[k2]), v2(s5, d3[x2], t6), d3[e5] = null;
-      k2++;
-    } else h3(d3[j2]), j2--;
-    else h3(d3[x2]), x2++;
-    for (; k2 <= w2; ) {
-      const e5 = v2(s5, v3[w2 + 1]);
-      u3(e5, p4[k2]), v3[k2++] = e5;
-    }
-    for (; x2 <= j2; ) {
-      const e5 = d3[x2++];
-      null !== e5 && h3(e5);
-    }
-    return this.ut = a3, p3(s5, v3), E;
-  }
-});
 
 // src/bands.ts
 function bandDisabled(band, now = Date.now()) {
@@ -1336,7 +1355,7 @@ var SchedulingManagerCard = class extends i4 {
   retryConnection(error, token) {
     if (token !== this.epoch || !this.isConnected) return;
     const failure = error;
-    this.connectionMessage = failure?.code === "unknown_command" || failure?.code === "not_loaded" ? "Waiting for Scheduling Manager to finish starting. Retrying automatically\u2026" : `Unable to connect to Scheduling Manager. Retrying automatically\u2026 (${failure?.message ?? String(error)})`;
+    this.connectionMessage = failure?.code === "unknown_command" || failure?.code === "not_loaded" ? "Waiting for Visual Scheduler to finish starting. Retrying automatically\u2026" : `Unable to connect to Visual Scheduler. Retrying automatically\u2026 (${failure?.message ?? String(error)})`;
     clearTimeout(this.retry);
     this.retry = setTimeout(() => void this.connect(), this.retryDelay);
     this.retryDelay = Math.min(this.retryDelay * 2, 3e4);
@@ -1473,6 +1492,15 @@ var SchedulingManagerCard = class extends i4 {
     this.draft = { ...this.draft };
     this.openEditingCategory();
   }
+  orderPeers() {
+    const draft = this.draft;
+    return this.saved.model.schedules.filter((section) => section.id !== draft.section.id && categoryKey(section) === categoryKey(draft.section));
+  }
+  moveSchedule(direction) {
+    const draft = this.draft;
+    draft.display_position = Math.max(0, Math.min(this.orderPeers().length, (draft.display_position ?? 0) + direction));
+    this.changed();
+  }
   openEditingCategory() {
     if (this.draft && this.collapsedCategories.has(categoryKey(this.draft.section))) {
       const next = new Set(this.collapsedCategories);
@@ -1522,7 +1550,7 @@ var SchedulingManagerCard = class extends i4 {
     const settings = {};
     if (!draft.deleted) for (const member of draft.section.entities) settings[member.entity_key] = draft.settings[member.entity_key];
     try {
-      this.saved = await this.hass.callWS({ type: "scheduling_manager/save_section", expected_revision: draft.revision, operation: draft.deleted ? "delete" : "upsert", section_id: draft.section.id, ...!draft.deleted ? { section: draft.section, settings } : {} });
+      this.saved = await this.hass.callWS({ type: "scheduling_manager/save_section", expected_revision: draft.revision, operation: draft.deleted ? "delete" : "upsert", section_id: draft.section.id, ...!draft.deleted ? { section: draft.section, settings, display_position: draft.display_position } : {} });
       this.draft = void 0;
       this.popup = void 0;
     } catch (e5) {
@@ -1599,12 +1627,13 @@ var SchedulingManagerCard = class extends i4 {
   async temperature(key, target) {
     const sectionId = this.draft?.section.id;
     if (!await this.refreshCaps() || !this.draft || this.draft.section.id !== sectionId) return;
-    const value = target ? this.draft.section.entities.find((m3) => m3.entity_key === key)?.target : this.draft.settings[key]?.setback;
+    const member = this.draft.section.entities.find((m3) => m3.entity_key === key);
+    const value = target ? member?.target : member ? setbackFor(member, this.draft.settings[key]) : void 0;
     if (!value) return;
     const cap = this.cap(key);
     let converted = value.value;
     if (value.unit !== cap?.unit && cap) converted = cap.unit === "\xB0F" ? value.value * 9 / 5 + 32 : (value.value - 32) * 5 / 9;
-    this.popup = { kind: "temperature", key, target, value: converted };
+    this.popup = { kind: "temperature", key, target, value: converted, shared: member?.setback_shared ?? false };
   }
   cap(key) {
     return this.caps.find((c5) => c5.entity_id === (this.draft?.settings[key] ?? this.saved?.model.entity_settings[key])?.entity_id);
@@ -1647,7 +1676,10 @@ var SchedulingManagerCard = class extends i4 {
         this.error = "Enter a category name.";
         return;
       }
-      this.draft.section.category = name;
+      if (categoryKey(this.draft.section) !== (name ? `category:${name}` : "none")) {
+        this.draft.section.category = name;
+        this.draft.display_position = this.orderPeers().length;
+      }
       this.changed();
     } else if (p4.kind === "filters") {
       this.filters = normalizeFilters(p4.filters, filterOptions(this.saved.model.schedules, this.saved.locations));
@@ -1659,8 +1691,13 @@ var SchedulingManagerCard = class extends i4 {
         return;
       }
       const value = { value: p4.value, unit: cap.unit };
-      if (p4.target) this.draft.section.entities.find((m3) => m3.entity_key === p4.key).target = value;
-      else this.draft.settings[p4.key].setback = value;
+      const member = this.draft.section.entities.find((m3) => m3.entity_key === p4.key);
+      if (p4.target) member.target = value;
+      else {
+        member.setback = value;
+        member.setback_shared = !!p4.shared;
+        if (p4.shared) this.draft.settings[p4.key].setback = value;
+      }
       this.changed();
     } else if (p4.kind === "state") {
       const cap = this.cap(p4.key);
@@ -1691,7 +1728,8 @@ var SchedulingManagerCard = class extends i4 {
       const existing = Object.entries(this.draft.settings).find(([, s5]) => s5.entity_id === cap.entity_id);
       const key = existing?.[0] ?? uuid();
       this.draft.settings[key] = existing?.[1] ?? { entity_id: cap.entity_id, registry_id: cap.registry_id, ...climate ? { setback: { value: p4.setback, unit: cap.unit } } : {} };
-      this.draft.section.entities.push(climate ? { entity_key: key, target: { value: p4.target, unit: cap.unit } } : { entity_key: key, start_state: p4.start, end_state: p4.end, ...cap.kind === "number" ? { start_unit: cap.unit ?? "", end_unit: cap.unit ?? "" } : {} });
+      if (climate && p4.shared) this.draft.settings[key].setback = { value: p4.setback, unit: cap.unit };
+      this.draft.section.entities.push(climate ? { entity_key: key, target: { value: p4.target, unit: cap.unit }, setback: { value: p4.setback, unit: cap.unit }, setback_shared: !!p4.shared } : { entity_key: key, start_state: p4.start, end_state: p4.end, ...cap.kind === "number" ? { start_unit: cap.unit ?? "", end_unit: cap.unit ?? "" } : {} });
       this.changed();
     } else if (p4.kind === "sub-disable") {
       if (p4.disabled && p4.disableMode === "until" && !p4.until) {
@@ -1758,7 +1796,21 @@ var SchedulingManagerCard = class extends i4 {
     const suggested = typeof cap.current === "number" && validTemperature(cap.current, cap) ? cap.current : cap.min;
     let setback = existing?.setback?.value ?? suggested;
     if (existing?.setback && existing.setback.unit !== cap.unit) setback = cap.unit === "\xB0F" ? setback * 9 / 5 + 32 : (setback - 32) * 5 / 9;
-    this.popup = { ...p4, selected: cap.entity_id, target: suggested, setback };
+    this.popup = { ...p4, selected: cap.entity_id, target: suggested, setback, shared: false };
+  }
+  sharingField(p4, field, key) {
+    return b2`<div class="setback-sharing"><label class="filter-check"><input type="checkbox" aria-label="Share setback across schedules" .checked=${!!p4.shared} @change=${(event) => {
+      p4.shared = event.target.checked;
+      if (p4.shared && key) {
+        const other = this.saved.model.schedules.some((section) => section.id !== this.draft.section.id && section.entities.some((member) => member.entity_key === key && member.setback_shared));
+        const current = this.draft.section.entities.find((member) => member.entity_key === key)?.setback_shared;
+        const value = this.draft.settings[key]?.setback, cap = this.cap(key);
+        if (value && (other || current)) {
+          p4[field] = value.unit === cap?.unit ? value.value : cap?.unit === "\xB0F" ? value.value * 9 / 5 + 32 : (value.value - 32) * 5 / 9;
+        }
+      }
+      this.requestUpdate();
+    }}>Share setback across schedules</label><small>${p4.shared ? "Changes apply to schedules that opt in." : "Only this schedule."}</small></div>`;
   }
   trashIcon() {
     return b2`<svg class="trash-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>`;
@@ -1785,6 +1837,7 @@ var SchedulingManagerCard = class extends i4 {
     const displayedSubLabel = displayedSub ? this.subLabel(displayedSub, displayedSubNumber - 1) : "";
     const viewStatus = !editing ? away ? "Away" : !enabled ? "Disabled" : !sub ? "No Schedule" : void 0 : void 0;
     return b2`<section class=${`${editing ? "editing " : !enabled ? "disabled-schedule " : ""}${this.popup?.kind === "preview-subs" && this.popup.sectionId === section.id ? "preview-open " : ""}${section.category ? "has-category" : ""}`} aria-label=${section.name} ?inert=${editing && this.busy}>
+      ${editing && !draft?.deleted ? b2`<div class="editor-order-controls" role="group" aria-label="Schedule order"><button aria-label="Move schedule up" title="Move up within this category" ?disabled=${(draft?.display_position ?? 0) <= 0} @click=${() => this.moveSchedule(-1)}>↑</button><button aria-label="Move schedule down" title="Move down within this category" ?disabled=${(draft?.display_position ?? 0) >= this.orderPeers().length} @click=${() => this.moveSchedule(1)}>↓</button></div>` : A}
       ${section.category ? b2`<span class="category-watermark" aria-label=${`Category: ${section.category}`}>${section.category}</span>` : A}
       <div class="schedule-panel">
       <div class="section-meta">
@@ -1803,10 +1856,10 @@ var SchedulingManagerCard = class extends i4 {
       const cap = this.caps.find((c5) => c5.entity_id === setting.entity_id);
       const liveState = this.hass.states[setting.entity_id];
       const available = !!liveState && (liveState.state === void 0 ? !!cap?.available : !["unknown", "unavailable"].includes(liveState.state));
-      const temp = (value, target) => b2`<button class=${target ? "target" : "setback"} ?disabled=${!editing} aria-label=${`${target ? "Target" : "Shared setback"} for ${cap?.name ?? setting.entity_id}`} @click=${() => this.temperature(member.entity_key, target)}>${value.value}<small>${value.unit}</small></button>`;
+      const temp = (value, target) => b2`<button class=${target ? "target" : "setback"} ?disabled=${!editing} aria-label=${`${target ? "Target" : member.setback_shared ? "Shared setback" : "Setback"} for ${cap?.name ?? setting.entity_id}`} @click=${() => this.temperature(member.entity_key, target)}>${value.value}<small>${value.unit}</small></button>`;
       const state = (value, start) => b2`<button class=${start ? "target" : "setback"} ?disabled=${!editing} aria-label=${`${start ? "Start" : "Stop"} state for ${cap?.name ?? setting.entity_id}`} @click=${() => this.editState(member.entity_key, start)}>${value === "on" || value === "off" ? value.toUpperCase() : value}${start ? member.start_unit ? b2`<small>${member.start_unit}</small>` : A : member.end_unit ? b2`<small>${member.end_unit}</small>` : A}</button>`;
       const climate = setting.entity_id.startsWith("climate.");
-      return b2`<div class="entity">${climate ? temp(member.target, true) : state(member.start_state, true)}<span title=${setting.entity_id}>${liveState?.attributes.friendly_name ?? cap?.name ?? setting.entity_id}${!available ? b2`<small>Unavailable · cached settings</small>` : A}</span>${climate ? temp(setting.setback, false) : state(member.end_state, false)}${editing ? b2`<button class="trash-button entity-trash" aria-label=${`Remove ${setting.entity_id}`} title="Remove entity from section" @click=${async () => {
+      return b2`<div class="entity">${climate ? temp(member.target, true) : state(member.start_state, true)}<span title=${setting.entity_id}>${liveState?.attributes.friendly_name ?? cap?.name ?? setting.entity_id}${!available ? b2`<small>Unavailable · cached settings</small>` : A}</span>${climate ? temp(setbackFor(member, setting), false) : state(member.end_state, false)}${editing ? b2`<button class="trash-button entity-trash" aria-label=${`Remove ${setting.entity_id}`} title="Remove entity from section" @click=${async () => {
         if (await this.ask("Remove this entity on Save?")) {
           section.entities = section.entities.filter((m3) => m3.entity_key !== member.entity_key);
           this.changed();
@@ -1926,7 +1979,7 @@ var SchedulingManagerCard = class extends i4 {
   }
   categoryView(group) {
     const collapsed = this.collapsedCategories.has(group.key), id = `group-${encodeURIComponent(group.key)}`;
-    return b2`<div class="category-group" data-category=${group.key}><button class=${`category-heading ${group.active ? "running" : ""}`} aria-label=${`${collapsed ? "Expand" : "Collapse"} ${group.name} category`} aria-expanded=${!collapsed} aria-controls=${id} @click=${() => this.toggleCategory(group)}><span class="category-activity">${group.active ? `${group.active} active schedule${group.active === 1 ? "" : "s"}` : A}</span><span class="category-title">${group.name}</span><span class="category-arrow" aria-hidden="true"><svg class=${collapsed ? "" : "expanded"} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span></button><div id=${id} class="category-content" role="region" aria-label=${`${group.name} schedules`} ?hidden=${collapsed}>${collapsed ? A : group.sections.map((section) => this.section(section, this.draft?.section.id === section.id))}</div></div>`;
+    return b2`<div class="category-group" data-category=${group.key}><button class=${`category-heading ${group.active ? "running" : ""}`} aria-label=${`${collapsed ? "Expand" : "Collapse"} ${group.name} category`} aria-expanded=${!collapsed} aria-controls=${id} @click=${() => this.toggleCategory(group)}><span class="category-activity">${group.active ? `${group.active} active schedule${group.active === 1 ? "" : "s"}` : A}</span><span class="category-title">${group.name}</span><span class="category-arrow" aria-hidden="true"><svg class=${collapsed ? "" : "expanded"} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span></button><div id=${id} class="category-content" role="region" aria-label=${`${group.name} schedules`} ?hidden=${collapsed}>${collapsed ? A : c4(group.sections, (section) => section.id, (section) => this.section(section, this.draft?.section.id === section.id))}</div></div>`;
   }
   previewChoices(section, displayed) {
     const current = section.sub_schedules.find((sub) => sub.days.includes(this.clock.day));
@@ -1957,7 +2010,7 @@ var SchedulingManagerCard = class extends i4 {
     const p4 = this.popup;
     if (!p4 || p4.kind === "preview-subs") return A;
     const cap = p4.kind === "temperature" || p4.kind === "state" ? this.cap(p4.key) : p4.kind === "entities" ? this.caps.find((c5) => c5.entity_id === p4.selected) : void 0;
-    const numeric = (label, key, value, disabled = false) => b2`<label>${label} ${cap?.unit ?? ""}<input aria-label=${label} type="number" required min=${cap?.min ?? ""} max=${cap?.max ?? ""} step=${cap?.step ?? "any"} .value=${String(value ?? "")} ?disabled=${disabled} @input=${(e5) => {
+    const numeric = (label, key, value, disabled = false) => b2`<label>${label} ${cap?.unit ?? ""}<input aria-label=${label} type="number" required min=${cap?.min ?? ""} max=${cap?.max ?? ""} step=${cap?.step ?? "any"} .value=${l3(String(value ?? ""))} ?disabled=${disabled} @input=${(e5) => {
       p4[key] = Number(e5.target.value);
     }}></label>`;
     const stateField = (label, value, set) => {
@@ -2029,13 +2082,13 @@ var SchedulingManagerCard = class extends i4 {
       ${p4.kind === "name" ? b2`<label>Name<input autofocus required aria-label="Schedule name" .value=${p4.value} @input=${(e5) => {
       p4.value = e5.target.value;
     }}></label>` : A}
-      ${p4.kind === "temperature" ? b2`${numeric(p4.target ? "Target" : "Shared setback", "value", p4.value)}${!p4.target ? b2`<p>Shared across schedules for this entity.</p>` : A}<p>Range ${cap?.min}–${cap?.max}; step ${cap?.step}. Unavailable devices use cached capabilities.</p>` : A}
+      ${p4.kind === "temperature" ? b2`${numeric(p4.target ? "Target" : p4.shared ? "Shared setback" : "Setback", "value", p4.value)}${!p4.target ? this.sharingField(p4, "value", p4.key) : A}<p>Range ${cap?.min}–${cap?.max}; step ${cap?.step}. Unavailable devices use cached capabilities.</p>` : A}
       ${p4.kind === "state" ? stateField(p4.start ? "Start state" : "Stop state", p4.value, (v3) => {
       p4.value = v3;
     }) : A}
       ${p4.kind === "entities" ? b2`<label>Search<input aria-label="Search entities" .value=${p4.query} @input=${(e5) => {
       this.popup = { ...p4, query: e5.target.value };
-    }}></label><div class="choices">${this.caps.filter((c5) => c5.supported && !this.draft.section.entities.some((m3) => this.draft.settings[m3.entity_key].entity_id === c5.entity_id) && (c5.name + " " + c5.entity_id).toLowerCase().includes(p4.query.toLowerCase())).map((c5) => b2`<button type="button" class=${p4.selected === c5.entity_id ? "selected" : ""} ?disabled=${!c5.available} @click=${() => this.chooseEntity(c5)}>${c5.name}<small>${c5.entity_id}${!c5.available ? " \xB7 Unavailable" : ""}</small></button>`)}</div>${cap ? cap.entity_id.startsWith("climate.") ? b2`${numeric("Target", "target", p4.target)}${numeric("Shared setback", "setback", p4.setback, !!Object.values(this.draft.settings).find((s5) => s5.entity_id === cap.entity_id))}<p>Existing climate entities reuse their shared setback.</p>` : b2`${stateField("Start state", p4.start, (v3) => {
+    }}></label><div class="choices">${this.caps.filter((c5) => c5.supported && !this.draft.section.entities.some((m3) => this.draft.settings[m3.entity_key].entity_id === c5.entity_id) && (c5.name + " " + c5.entity_id).toLowerCase().includes(p4.query.toLowerCase())).map((c5) => b2`<button type="button" class=${p4.selected === c5.entity_id ? "selected" : ""} ?disabled=${!c5.available} @click=${() => this.chooseEntity(c5)}>${c5.name}<small>${c5.entity_id}${!c5.available ? " \xB7 Unavailable" : ""}</small></button>`)}</div>${cap ? cap.entity_id.startsWith("climate.") ? b2`${numeric("Target", "target", p4.target)}${numeric(p4.shared ? "Shared setback" : "Setback", "setback", p4.setback)}${this.sharingField(p4, "setback", Object.entries(this.draft.settings).find(([, setting]) => setting.entity_id === cap.entity_id)?.[0])}` : b2`${stateField("Start state", p4.start, (v3) => {
       p4.start = v3;
     })}${stateField("Stop state", p4.end, (v3) => {
       p4.end = v3;
@@ -2135,14 +2188,19 @@ var SchedulingManagerCard = class extends i4 {
     if (changes.has("saved") || changes.has("draft") || changes.has("clock") || changes.has("filters") || changes.has("collapsedCategories") || changes.has("peek") || changes.has("popup")) this.queueTimeLayout();
   }
   render() {
-    if (!this.saved) return b2`<ha-card><p>Loading Scheduling Manager…</p>${this.connectionMessage ? b2`<p role="status">${this.connectionMessage}</p>` : A}${this.error ? b2`<p role="alert">${this.error}</p>` : A}</ha-card>`;
+    if (!this.saved) return b2`<ha-card><p>Loading Visual Scheduler…</p>${this.connectionMessage ? b2`<p role="status">${this.connectionMessage}</p>` : A}${this.error ? b2`<p role="alert">${this.error}</p>` : A}</ha-card>`;
     const title = viewTitle(this);
     const options = filterOptions(this.saved.model.schedules, this.saved.locations);
     const filters = normalizeFilters(this.filters, options), filtered = isFiltered(filters);
     const displayed = this.saved.model.schedules.map((section) => this.draft?.section.id === section.id ? this.draft.section : section);
     if (this.draft?.isNew) displayed.push(this.draft.section);
     const sections = visibleSchedules(displayed, filters, this.saved.locations, this.saved.active_schedules, this.draft?.section.id);
-    const groups = categoryGroups(sections, this.saved.active_schedules);
+    const ordered = categoryGroups(displayed, this.saved.active_schedules, this.draft ? { id: this.draft.section.id, position: this.draft.display_position ?? 0 } : void 0);
+    const visibleIds = new Set(sections.map((section) => section.id));
+    const groups = ordered.map((group) => {
+      const shown = group.sections.filter((section) => visibleIds.has(section.id));
+      return { ...group, sections: shown, active: shown.filter((section) => this.saved.active_schedules?.[section.id]).length };
+    }).filter((group) => group.sections.length);
     const showAll = groups.every((group) => this.collapsedCategories.has(group.key));
     const returnLabel = this.saved.model.away_until ? awayUntilLabel(this.saved.model.away_until, this.saved.timezone) : "";
     return b2`<ha-card><header><div class="header-heading">${title ? b2`<h2>${title}</h2>` : A}<div class="day-box">${this.clock.weekday}</div></div><span class="header-space" aria-hidden="true"></span><div class="category-controls"><button aria-label=${`${showAll ? "Show" : "Hide"} all categories`} ?disabled=${!groups.length} @click=${() => this.setAllCategories(groups, !showAll)}>${showAll ? "Show all" : "Hide all"}</button></div><div class=${`filter-controls ${filtered ? "filtered" : ""}`}>${filtered ? b2`<button class="remove clear-filter" aria-label="Clear schedule filters" @click=${() => {
@@ -2186,6 +2244,7 @@ var SchedulingManagerCard = class extends i4 {
   }
   static {
     this.styles = i`
+    .editor-order-controls{position:absolute;top:6px;right:8px;z-index:3;display:flex;gap:4px}.editor-order-controls button{min-width:36px;min-height:36px;padding:4px 7px;font-size:20px;line-height:1}.editing .timeline-region>.days{padding-right:86px;box-sizing:border-box}.setback-sharing .filter-check{margin-bottom:0}.setback-sharing small{font-size:11px;margin:2px 0 0}
     .one-off-option .filter-check{margin-bottom:0}.one-off-option #one-off-help{margin:2px 0 0}
     fieldset{border:0;padding:0;margin:0;min-width:0}.one-off-details{display:flex;align-items:center;gap:6px;font-size:14px}.one-off-details ha-icon{color:#e53935}
     :host{--orange:#ff861f;--blue:var(--info-color,#009edc);--green:var(--success-color,#23ad4b);--red:var(--error-color,#b71936);--timeline-min-width:600px;display:block;color:var(--primary-text-color,#222);font-family:var(--paper-font-body1_-_font-family,Arial,sans-serif)}
@@ -2228,14 +2287,14 @@ var SchedulingManagerCard = class extends i4 {
     .endpoint-preview{display:block;font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}.endpoint-clamp{display:block;font-size:12px;color:var(--secondary-text-color,#777);margin-top:4px}.dialog .band-preview-date{margin:8px 0;font-size:12px;color:var(--secondary-text-color,#777)}
     .fixed-time{display:flex;align-items:center;gap:3px}.dialog .fixed-time select{min-width:0;flex:1;padding:10px 3px;font-variant-numeric:tabular-nums}
     section.preview-open{z-index:4}.preview-selection{position:relative;display:grid;align-self:flex-start;min-width:0;max-width:100%}.preview-selection>.view-sub-number{grid-area:1/1;justify-self:start}.preview-size{grid-area:1/1;display:grid;visibility:hidden;pointer-events:none;min-width:26px;min-height:26px;box-sizing:border-box;max-width:100%;margin-left:4px;padding:5px 8px;font-size:11px;font-weight:600;line-height:1.2}.preview-size>span{grid-area:1/1;min-width:0;overflow-wrap:anywhere}.preview-options{position:absolute;z-index:5;top:calc(100% + 4px);left:4px;display:flex;flex-direction:column;gap:4px;margin:0;padding:5px;border:1px solid var(--divider-color,#777);border-radius:6px;background:var(--ha-card-background,var(--card-background-color,#fff));width:max-content;max-width:260px;max-height:120px;overflow:auto;box-sizing:border-box;box-shadow:0 3px 10px #0003}.preview-options button{text-align:left;font-size:11px;padding:6px 8px;overflow-wrap:anywhere;flex-shrink:0}.preview-options>span{font-size:11px;padding:6px}
-     @media(max-width:850px){:host{--timeline-min-width:900px}section{grid-template-columns:1fr}.schedule-panel{border-bottom:1px solid var(--primary-text-color,#111)}.timeline-region{padding:8px;grid-column:1}.category-watermark{top:auto;bottom:116px;max-width:55%}.disabled-schedule .category-watermark{bottom:12px;max-width:40%}.disabled-label{top:52px;left:12px;right:50%;text-align:left}.empty.disabled-empty{height:68px}.header-heading{flex-basis:100%}header .header-space{display:none}.entity span{font-size:13px}.entity button{min-height:40px}.section-meta .tools button,header button{min-height:40px}.editing .entity button{min-height:44px}}
+     @media(max-width:850px){:host{--timeline-min-width:900px}section{grid-template-columns:1fr}.schedule-panel{border-bottom:1px solid var(--primary-text-color,#111)}.timeline-region{padding:8px;grid-column:1}.category-watermark{top:auto;bottom:116px;max-width:55%}.disabled-schedule .category-watermark{bottom:12px;max-width:40%}.disabled-label{top:52px;left:12px;right:50%;text-align:left}.empty.disabled-empty{height:68px}.header-heading{flex-basis:100%}header .header-space{display:none}.entity span{font-size:13px}.entity button{min-height:40px}.section-meta .tools button,header button{min-height:40px}.editing .entity button{min-height:44px}.editing .section-meta{padding-right:86px}.editing .timeline-region>.days{padding-right:0}}
     @media(max-width:420px){header{padding:10px 8px 6px}.entities{gap:4px}.entity button{min-width:30px;padding:4px 2px}.entity .remove{min-width:28px}.name{font-size:20px}.days{gap:4px}.days button{padding:6px 8px}}
   `;
   }
 };
 if (!customElements.get("scheduling-manager-card")) customElements.define("scheduling-manager-card", SchedulingManagerCard);
 window.customCards = window.customCards ?? [];
-if (!window.customCards.some((card) => card.type === "scheduling-manager-card")) window.customCards.push({ type: "scheduling-manager-card", name: "Scheduling Manager", description: "Shared schedules with temperature and state editing." });
+if (!window.customCards.some((card) => card.type === "scheduling-manager-card")) window.customCards.push({ type: "scheduling-manager-card", name: "Visual Scheduler", description: "Shared schedules with temperature and state editing." });
 export {
   SchedulingManagerCard
 };

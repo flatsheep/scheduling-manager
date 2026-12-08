@@ -24,6 +24,8 @@ from .controls import control_states, matches_path
 from .dynamic import SOLAR_EVENTS, SolarTimes
 from .storage import inspect_store
 from . import one_off
+from .setbacks import setback, prepare_members, initialise_pools
+from .ordering import place as place_display
 from .validation import Invalid, away_time, identifier, require, temperature, validate
 
 _LOGGER = logging.getLogger(__name__)
@@ -44,7 +46,7 @@ def away_for(model, section):
 def member_value(model, member, endpoint):
     key = member["entity_key"]
     if climate(model, key):
-        return member["target"] if endpoint == "start" else model["entity_settings"][key]["setback"]
+        return member["target"] if endpoint == "start" else setback(model, member)
     return member["start_state" if endpoint == "start" else "end_state"]
 
 
@@ -58,12 +60,19 @@ def member_unit(member, endpoint):
 
 def execution_section(section):
     """Display metadata must never invalidate desired actions or Away history."""
-    return {"entities": section["entities"],
+    # Canonical member.setback mirrors the effective Stop, including shared pools.
+    # Changing only the sharing preference must not discard an undelivered Stop.
+    return {"entities": [{key: value for key, value in member.items() if key != "setback_shared"}
+                         for member in section["entities"]],
             "enabled": section.get("enabled", True),
             "away_enabled": section.get("away_enabled", True),
             "sub_schedules": [{**{field: sub[field] for field in ("id", "days", "bands")},
                                "enabled": sub.get("enabled", True), "disabled_until": sub.get("disabled_until")}
-                              for sub in section["sub_schedules"]]}
+                               for sub in section["sub_schedules"]]}
+
+
+def execution_setting(model, key):
+    return {field: value for field, value in model["entity_settings"].get(key, {}).items() if field != "setback"}
 
 
 def initial(now, zone):
@@ -71,7 +80,7 @@ def initial(now, zone):
         "schema_version": VERSION,
         "model": {"revision": 0, "away": False, "entity_settings": {}, "schedules": []},
         "runtime": {"cursor": now.isoformat(), "zone": zone, "sequence": 0,
-                    "normal": {}, "pre_away": {}, "away_logical": {}, "pending": {}, "errors": {}},
+                    "normal": {}, "pre_away": {}, "away_logical": {}, "pending": {}, "errors": {}, "away_targets": {}},
         "capabilities": {},
     }
 
@@ -117,12 +126,21 @@ class Manager:
         current = read_capabilities(self.hass, cached, entity_ids)
         # Saved values may become unsupported after a mode/unit change. Loading
         # still succeeds; current capabilities are authoritative at dispatch.
-        self.snapshot["model"] = validate(self.model, {**current, **cached})
+        canonical = validate(self.model, {**current, **cached})
+        legacy_setbacks = any("setback_shared" not in member and "setback" not in member and climate(self.model, member["entity_key"])
+                              for section in self.model["schedules"] for member in section["entities"])
+        if legacy_setbacks:
+            # Opt-out conversion changes configuration ownership even though the
+            # temperatures stay equal. Reject drafts opened by the old client.
+            canonical["revision"] += 1
+        migrated = canonical != self.model or "away_targets" not in self.snapshot["runtime"]
+        self.snapshot["model"] = canonical
         self.snapshot["capabilities"] = cache_valid(current, cached, entity_ids)
         self._reindex()
         runtime = self.snapshot["runtime"]
+        runtime.setdefault("away_targets", {})
         require(dt_util.parse_datetime(runtime.get("cursor", "")) is not None, "storage.cursor", "Invalid progress cursor")
-        for field in ("normal", "pre_away", "away_logical", "pending", "errors"):
+        for field in ("normal", "pre_away", "away_logical", "pending", "errors", "away_targets"):
             require(isinstance(runtime.get(field), dict), f"storage.{field}", "Invalid journal")
         require(type(runtime.get("sequence")) is int, "storage.sequence", "Invalid sequence")
         self.unsubscribers.extend([
@@ -135,6 +153,11 @@ class Manager:
             self.hass.bus.async_listen("floor_registry_updated", self._location_changed),
         ])
         await self._refresh_environment()
+        async with self.lock:
+            candidate = deepcopy(self.snapshot)
+            self._ensure_away_targets(candidate, dt_util.utcnow())
+            if migrated or candidate != self.snapshot:
+                await self._persist(candidate)
         await self.tick()
         async with self.lock:
             caps = self.capabilities(set(self.entity_keys))
@@ -304,6 +327,42 @@ class Manager:
         return {m["entity_key"] for s in model["schedules"] if s.get("away_enabled", True)
                 for m in s["entities"] if climate(model, m["entity_key"])}
 
+    def _choose_away_target(self, model, key, at):
+        participants = [(section, member) for section in model["schedules"] if section.get("away_enabled", True)
+                        for member in section["entities"] if member["entity_key"] == key]
+        active = [(section, member) for section, member in participants
+                  if section_active(section, self.zone, at, self.solar)]
+        section, member = (active or participants)[-1]
+        return {"section_id": section["id"], "temperature": deepcopy(setback(model, member))}
+
+    def _ensure_away_targets(self, candidate, at):
+        targets = candidate["runtime"].setdefault("away_targets", {})
+        if not candidate["model"]["away"]:
+            targets.clear()
+            return
+        included = self._away_climate(candidate["model"])
+        for key in set(targets) - included:
+            targets.pop(key)
+        for key in included - set(targets):
+            targets[key] = self._choose_away_target(candidate["model"], key, at)
+
+    def _away_value(self, candidate, key, fallback):
+        return candidate["runtime"].get("away_targets", {}).get(key, {}).get("temperature", fallback)
+
+    def _refresh_away_targets(self, candidate, at):
+        """Calendar progress never reselects Away; explicit selected-value edits do."""
+        self._ensure_away_targets(candidate, at)
+        model = candidate["model"]
+        for key, record in candidate["runtime"]["away_targets"].items():
+            section = next((s for s in model["schedules"] if s["id"] == record.get("section_id") and s.get("away_enabled", True)), None)
+            member = next((m for m in section["entities"] if m["entity_key"] == key), None) if section else None
+            if member is not None:
+                record["temperature"] = deepcopy(setback(model, member))
+            else:
+                # Deleting a source cancels its work without issuing commands.
+                # Retain the captured Away value for any remaining participants.
+                record["section_id"] = None
+
     def _record_events(self, candidate, events, skip_state_sources=frozenset(), value_model=None, skip_all_sources=frozenset()):
         """Journal ordered logical progress without writes or physical actions."""
         runtime = candidate["runtime"]
@@ -331,7 +390,7 @@ class Manager:
                     self._cancel_source_pending(candidate, event.section["id"], {key})
                     runtime["sequence"] += 1
                     continue
-                desired = value_model["entity_settings"][key]["setback"] if away_for(value_model, event.section) and climate(value_model, key) else normal
+                desired = normal
                 self._desired(candidate, key, desired, event.section["id"], unit)
                 if event.one_off:
                     runtime["pending"][key].update(one_off_id=event.band_id, endpoint=event.endpoint)
@@ -341,6 +400,7 @@ class Manager:
     async def _advance(self, now, skip_state_sources=frozenset(), skip_all_sources=frozenset(), skip_one_off_ids=frozenset()):
         await self._expire_away(now)
         candidate = deepcopy(self.snapshot)
+        self._ensure_away_targets(candidate, now)
         runtime = candidate["runtime"]
         cursor = dt_util.parse_datetime(runtime["cursor"])
         if now <= cursor:
@@ -398,7 +458,7 @@ class Manager:
             if cap is None or not cap["available"]:
                 raise Invalid(eid, "Entity unavailable; newest transition is pending")
             if climate(self.model, key):
-                requested = setting["setback"] if source and away_for(self.model, source) else command["temperature"]
+                requested = self._away_value(self.snapshot, key, command["temperature"]) if source and away_for(self.model, source) else command["temperature"]
                 service, data = "set_temperature", {"temperature": temperature(requested, cap, eid)}
             else:
                 if cap.get("kind") == "number" and "state_unit" in command:
@@ -476,12 +536,14 @@ class Manager:
         except Invalid:
             return False
 
-    async def save_section(self, expected_revision, operation, section_id, section=None, settings=None):
+    async def save_section(self, expected_revision, operation, section_id, section=None, settings=None, display_position=None):
         async with self.lock:
             require(not self.closed, "manager", "Integration unloaded")
             await self._expire_away(dt_util.utcnow())
             identifier(section_id, "section_id")
             require(type(expected_revision) is int, "revision", "Expected integer revision")
+            require(display_position is None or type(display_position) is int and display_position >= 0,
+                    "display_position", "Expected a nonnegative integer")
             require(expected_revision == self.model["revision"], "revision", "Conflict: reload saved state; your unsaved changes are retained")
             cancelled_one_off = one_off.edited_ids(self.model, section_id, section if operation == "upsert" else None)
             if any(one_off.bands(self.model)):
@@ -526,6 +588,7 @@ class Manager:
                                 raise Invalid("band.disabled_until", str(err)) from None
                 require(isinstance(section.get("entities"), list) and all(isinstance(m, dict) and isinstance(m.get("entity_key"), str) for m in section["entities"]), "section.entities", "Invalid memberships")
                 one_off.prepare(self.model, section, dt_util.utcnow(), self.zone, self.solar, wall_instant)
+                prepare_members(self.model, section, settings or {})
                 if index is not None:
                     prior = {m["entity_key"]: m for m in model["schedules"][index]["entities"]}
                     for member in section["entities"]:
@@ -544,8 +607,13 @@ class Manager:
                     model["entity_settings"][key] = {"entity_id": setting["entity_id"],
                         "registry_id": previous.get("registry_id") if previous else (actual or {}).get("registry_id")}
                     if setting["entity_id"].startswith("climate."):
-                        require("setback" in setting, "settings.setback", "Expected shared setback")
-                        model["entity_settings"][key]["setback"] = deepcopy(setting["setback"])
+                        member = next(m for m in section["entities"] if m["entity_key"] == key)
+                        value = setting.get("setback", member.get("setback"))
+                        if previous and not member.get("setback_shared", False):
+                            value = previous["setback"]
+                        require(value is not None, "settings.setback", "Expected setback")
+                        model["entity_settings"][key]["setback"] = deepcopy(value)
+                initialise_pools(self.model, model, section, settings or {})
                 if index is None:
                     model["schedules"].append(deepcopy(section))
                 else:
@@ -553,6 +621,7 @@ class Manager:
             entity_ids = {setting["entity_id"] for setting in model["entity_settings"].values()}
             current_capabilities = self.capabilities(entity_ids)
             candidate["model"] = validate(model, current_capabilities)
+            place_display(self.model, candidate["model"], section_id, display_position)
             candidate["capabilities"] = cache_valid(current_capabilities, candidate["capabilities"])
             model = candidate["model"]
             now = dt_util.utcnow()
@@ -578,7 +647,7 @@ class Manager:
             if not execution_changed:
                 old_section = self.model["schedules"][index]
                 new_section = model["schedules"][index]
-                execution_changed = execution_section(old_section) != execution_section(new_section) or any(self.model["entity_settings"].get(member["entity_key"]) != model["entity_settings"].get(member["entity_key"]) for member in new_section["entities"])
+                execution_changed = execution_section(old_section) != execution_section(new_section) or any(execution_setting(self.model, member["entity_key"]) != execution_setting(model, member["entity_key"]) for member in new_section["entities"])
             if not execution_changed:
                 # Metadata edits retain the cursor: the ordinary expiry event
                 # still owns any overdue resume and must not get a second one.
@@ -605,15 +674,17 @@ class Manager:
                     self._record_events(candidate, overdue, value_model=self.model)
             if model["away"]:
                 included = self._away_climate(model)
+                old_targets = self.snapshot["runtime"].get("away_targets", {})
+                self._refresh_away_targets(candidate, now)
                 for key, command in list(candidate["runtime"]["pending"].items()):
                     if command.get("source") == "away" and key not in included:
                         candidate["runtime"]["pending"].pop(key)
                         candidate["runtime"]["errors"].pop(key, None)
                 for key in included:
-                    old = self.model["entity_settings"].get(key)
                     newly_included = key not in self._away_climate(self.model)
-                    if not old or newly_included or old["setback"] != model["entity_settings"][key]["setback"]:
-                        self._desired(candidate, key, model["entity_settings"][key]["setback"], "away", only_if_changed=True)
+                    value = candidate["runtime"]["away_targets"][key]["temperature"]
+                    if newly_included or old_targets.get(key, {}).get("temperature") != value:
+                        self._desired(candidate, key, value, "away", only_if_changed=True)
                         candidate["runtime"]["errors"].pop(key, None)
             if resume_band is not None and index is not None:
                 # Enabling through the draft commits the start with the new
@@ -766,7 +837,7 @@ class Manager:
                 if away_for(candidate["model"], section) and not climate(candidate["model"], key):
                     runtime["sequence"] += 1
                     continue
-                desired = member_value(candidate["model"], member, "end") if away_for(candidate["model"], section) else normal
+                desired = self._away_value(candidate, key, normal) if away_for(candidate["model"], section) else normal
                 if climate(candidate["model"], key) and self._temperature_matches(candidate["model"], key, desired):
                     runtime["sequence"] += 1
                     continue
@@ -788,6 +859,8 @@ class Manager:
             runtime["pre_away"] = deepcopy(runtime["normal"])
             runtime["away_logical"] = {}
         candidate["model"]["away"] = enabled
+        runtime["away_targets"] = {}
+        self._ensure_away_targets(candidate, at)
         candidate["model"]["revision"] += 1
         candidate["model"].pop("away_until", None)
         for section in candidate["model"]["schedules"]:
@@ -797,7 +870,7 @@ class Manager:
         self._cancel_source_pending(candidate, "away", affected)
         if enabled:
             for key in affected:
-                value = candidate["model"]["entity_settings"][key]["setback"]
+                value = runtime["away_targets"][key]["temperature"]
                 if not self._temperature_matches(candidate["model"], key, value):
                     self._desired(candidate, key, value, "away", only_if_changed=True)
         if not enabled:

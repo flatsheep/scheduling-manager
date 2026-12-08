@@ -8,6 +8,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from homeassistant.core import HomeAssistant
+from homeassistant.config_entries import ConfigEntries
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import device_registry as dr
 from homeassistant.const import __version__
@@ -27,10 +28,12 @@ def uid():
     return str(uuid4())
 
 
-def fixture(start=720, end=960, days=None, key=None, target=21):
+def fixture(start=720, end=960, days=None, key=None, target=21, shared=True):
     key = key or uid()
     settings = {key: {"entity_id": "climate.kitchen", "registry_id": None, "setback": {"value": 13, "unit": "°C"}}}
-    section = {"id": uid(), "name": "Downstairs", "entities": [{"entity_key": key, "target": {"value": target, "unit": "°C"}}],
+    # Existing regressions exercise explicitly opted-in shared profiles. Default
+    # independent membership and legacy conversion have dedicated setback cases.
+    section = {"id": uid(), "name": "Downstairs", "entities": [{"entity_key": key, "target": {"value": target, "unit": "°C"}, "setback_shared": shared}],
                "sub_schedules": [{"id": uid(), "days": days or [0], "bands": [{"id": uid(), "start_minute": start, "end_minute": end}]}]}
     return section, settings
 
@@ -164,6 +167,8 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.tmp=tempfile.TemporaryDirectory()
         self.hass=HomeAssistant(self.tmp.name)
         self.hass.config.time_zone='UTC'
+        self.hass.config_entries=ConfigEntries(self.hass,{})
+        await self.hass.config_entries.async_initialize()
         dr.async_setup(self.hass)
         await dr.async_load(self.hass, load_empty=True)
         await er.async_get(self.hass).async_load()

@@ -41,9 +41,14 @@ test('disabled groups grey one-off and unavailable solar bands without changing 
   await expect(timeline.locator('.marker.one-off.disabled')).toHaveCount(2);
   await expect(timeline.locator('.marker.one-off path').first()).toHaveCSS('fill','rgb(85, 85, 85)');
   await expect(timeline.locator('.marker.one-off path').first()).toHaveCSS('stroke','rgb(229, 57, 53)');
-  const badge=await timeline.locator('.one-off-badge').boundingBox();
-  const disabledLabel=await timeline.locator('.disabled-band .disabled-label').boundingBox();
-  expect(disabledLabel!.y).toBeGreaterThan(badge!.y+badge!.height);
+  // WebKit's protocol boundingBox reports SVG text at the SVG origin. Read
+  // both rendered rectangles in-page so the same geometry assertion is portable.
+  const geometry=await timeline.evaluate(el=>{
+    const badge=el.shadowRoot!.querySelector('.one-off-badge')!.getBoundingClientRect();
+    const label=el.shadowRoot!.querySelector('.disabled-band .disabled-label')!.getBoundingClientRect();
+    return {badgeBottom:badge.bottom,labelTop:label.top};
+  });
+  expect(geometry.labelTop).toBeGreaterThan(geometry.badgeBottom);
   await expect(timeline.locator('.unavailable-band')).toHaveText('Disabled · Solar event unavailable *');
   await expect(timeline.locator('.unavailable-band')).toHaveCSS('fill','rgb(85, 85, 85)');
   await page.getByRole('button',{name:'Edit Schedule 1',exact:true}).click();

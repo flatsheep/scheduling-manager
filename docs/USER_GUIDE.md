@@ -1,4 +1,4 @@
-# Scheduling Manager user guide
+# Visual Scheduler user guide
 
 [README and installation](../README.md) · [One-off bands](ONE_OFF_BANDS.md) · [API](../API.md)
 
@@ -8,10 +8,10 @@ A **schedule** combines devices with common Start/Stop times. Each device has it
 own actions. A **sub-schedule** assigns one timetable to a group of weekdays:
 name groups Weekdays, Weekends or individual days as needed.
 
-Under **Settings → Devices & services → Scheduling Manager**, each schedule
+Under **Settings → Devices & services → Visual Scheduler**, each schedule
 device contains an **Active** binary sensor and a **Disabled** switch. Sub-schedule
 devices group their own Disabled switch and recurring-band controls. The separate
-**Scheduling Manager** device contains **Away**. These entities are also available
+**Visual Scheduler** device contains **Away**. These entities are also available
 in HA's Entities list for use in dashboards, automations and scripts.
 
 - Each schedule supports 1–7 sub-schedules with disjoint, nonempty weekday sets.
@@ -28,10 +28,19 @@ setbacks/states. Removing a device from a schedule does not change its state.
 
 ### Thermostats
 
-Each thermostat has one shared Stop setback throughout the manager, but separate
-Start targets for each schedule. Editing a shared setback updates all saved
-references on Save. Values retain °C/°F units and are checked against supported
-limits and increments; targets do not have to exceed setbacks.
+Each thermostat has separate Start targets and Stop setbacks for each schedule.
+**Share setback across schedules** is unchecked by default in the entity and
+setback editors. Only memberships that opt in use the common value. Independent
+memberships are unaffected by shared-value edits. The first opt-in seeds the pool
+from its local value; later opt-ins adopt the existing pool. Leaving copies the
+current shared value to an editable local setback. Apply edits the draft; Save
+commits it. Targets remain independent in either mode.
+
+On upgrade, each old shared value becomes an independent copy at the same
+temperature. The configuration revision increments once to reject stale editors;
+this migration does not issue temperature commands or rearm one-offs. Selected
+one-off actions retain their captured values. Values retain °C/°F units and are
+checked against supported limits and increments; targets need not exceed setbacks.
 
 Only `climate.set_temperature` is used. The manager does not change HVAC modes,
 presets or on/off state. Unavailable saved devices remain editable using cached
@@ -151,12 +160,29 @@ Returning applies currently active recurring Start settings, without restoring
 historical values or replaying one-off Starts. A selected one-off retains its
 scheduled Stop cleanup even through Away or parent disabling.
 
+For an entity with differing setbacks, Away captures the active participating
+schedule's effective setback. If several are active it chooses the last of them
+in execution order; if none is active it chooses the last participant. Display
+arrows do not affect execution order. The captured target stays stable as time
+passes and across restart. Explicit edits to its selected setback (including a
+shared-pool edit affecting it) update that target; other independent edits do not.
+Deleting the selected source issues no new command: its captured Away value stays
+until Away ends while other participants remain. Leaving Away clears the capture.
+
 Changing only an Away deadline sends no device command. Expiry is recovered at
 its actual cutover if HA was offline. Invalid/past dates and nonexistent local
 DST times are rejected. Switching Away off clears the timer; switching it on
 when already active preserves an existing deadline.
 
 ## Categories, filters and previews
+
+When adding/editing a schedule, the ↑ / ↓ buttons sit at the far right of the
+edit box, aligned with its title. They move that row within its category (including
+Unassigned), using the full category even when filters hide rows. The first/last
+button is disabled at its boundary. Category changes place the row at the end of
+its destination group; arrows can then reposition it. Save commits placement with
+the schedule edit, while Cancel/failed saves retain the original saved order.
+This presentation order does not reorder scheduler execution or change tie winners.
 
 **Category** assigns a saved name or Unassigned. Categories become collapsible
 groups; **Hide all / Show all** controls them together. Counts reflect backend

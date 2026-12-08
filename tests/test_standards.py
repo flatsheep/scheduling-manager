@@ -17,6 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import frame
 from homeassistant.setup import async_setup_component
 
 from test_backend import fixture
@@ -43,6 +44,7 @@ class StandardsTests(unittest.IsolatedAsyncioTestCase):
         root = Path(__file__).resolve().parents[1]
         shutil.copytree(root / 'custom_components', Path(self.tmp.name) / 'custom_components', ignore=shutil.ignore_patterns('__pycache__'))
         loader.async_setup(self.hass)
+        frame.async_setup(self.hass)
         self.hass.config_entries = ConfigEntries(self.hass, {})
         await self.hass.config_entries.async_initialize()
         dr.async_setup(self.hass)
@@ -84,7 +86,7 @@ class StandardsTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(get_manager(self.hass), config_entry.runtime_data)
         self.assertNotIn(DOMAIN, self.hass.data)
         state = self.hass.states.get("switch.scheduling_manager_away")
-        self.assertEqual(state.attributes["friendly_name"], "Scheduling Manager Away")
+        self.assertEqual(state.attributes["friendly_name"], "Visual Scheduler Away")
         away_entry = er.async_get(self.hass).async_get(state.entity_id)
         self.assertIsNotNone(away_entry.device_id)
         self.assertEqual(dr.async_get(self.hass).async_get(away_entry.device_id).identifiers, {(DOMAIN, 'manager')})
@@ -195,6 +197,11 @@ class StandardsTests(unittest.IsolatedAsyncioTestCase):
                 await handler.__wrapped__(self.hass, connection, {"id": 2, **message})
                 action.assert_awaited_once_with(*expected, **({'defer_dispatch': True} if method in ('set_away', 'set_section_enabled', 'enable_band') else {}))
             self.assertTrue(connection.send_result.call_args.args[1]["editable"])
+        with patch.object(config_entry.runtime_data, "save_section", AsyncMock()) as action:
+            section = {"id": "id"}
+            await api.save.__wrapped__(self.hass, connection, {"id": 3, "expected_revision": 0,
+                "operation": "upsert", "section_id": "id", "section": section, "settings": {}, "display_position": 1})
+            action.assert_awaited_once_with(0, "upsert", "id", section, {}, display_position=1)
 
     async def test_subscription_survives_unload_reload_and_registration_is_global(self):
         connection = await self.connection()

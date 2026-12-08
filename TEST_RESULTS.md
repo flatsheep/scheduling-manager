@@ -1,5 +1,142 @@
 # Verification results
 
+## Local 2.1.0 candidate: selectable setbacks, category ordering and Marketplace
+
+- Climate memberships now have independent `setback` values by default and a
+  per-schedule `setback_shared` opt-in. Existing legacy values become independent
+  copies at the same temperature. A one-time revision increment invalidates old
+  drafts; selected one-off snapshots and pending work retain their captured values.
+- Shared pools affect only opted-in memberships. The first opt-in seeds from its
+  local value; leaving copies the current shared value. Preference-only changes
+  with an unchanged effective temperature preserve failed pending Stops and cursor.
+- Away captures the active participant's effective setback, using execution-order
+  ties/fallback. Targets persist across calendar changes/restarts. Selected-value
+  edits update the target; unrelated independent edits and source deletion do not
+  introduce commands. Failed one-off cleanup journals its original Stop even when
+  Away overrides physical delivery, so later non-Away recovery uses the right value.
+- Category-local `display_order` is independent of the execution array. Editor
+  arrows preview a move at the edit box's right edge/title level; Save commits,
+  Cancel/storage failures retain saved placement. New rows, category changes,
+  hidden/filter rows, boundary disabling and simultaneous-command priority are covered.
+- **258 backend tests / 14 suites** passed on isolated HA **2026.8.1**, with combined
+  line/branch coverage **96.38%** (existing 95.1% gate retained). HA **2026.11.0**
+  regressions passed across the full run and resumed/focused checks after correcting
+  optional WebSocket forwarding. All **21 new backend cases** also passed on
+  **2026.7.0**, **2026.9.4**, **2026.10.1** and **2026.11.0**.
+- Production build and **30 frontend unit tests** passed. All **97 Chromium tests**
+  passed; the **8 new interaction/geometry cases** also passed in the supported
+  Playwright WebKit container. This is automated coverage, not physical-iPad testing.
+  An initial test caught a stale numeric input on sharing opt-in; fixed its Lit
+  live-value binding without relaxing the expected adopted pool temperature.
+- Ruff, mypy (24 modules) and official hassfest passed. CI's matrix now includes
+  HA 2026.11.0. Existing uncommitted compatibility/portability work was preserved.
+- README installation/update/removal guidance now leads with built-in
+  **Settings → Marketplace** for HA 2026.11+, retains HACS for older versions,
+  and explains direct setup on fresh Marketplace installs versus restart on updates.
+- Manifest/card/outer-loader versions are aligned at **2.1.0**. Production
+  deployment is recorded below; no live-device tests or GitHub publication were
+  performed for this feature request.
+- Final package preflight: relative documentation links resolve; two package builds
+  produced the same **71-file** ZIP, with safe unique paths, byte-identical bundled
+  card assets and both new backend modules.
+  `git diff --check` passed. The archive is a local unpublished candidate.
+- Read-only production preflight on 2026-11-17: HA **2026.11.0** is RUNNING,
+  Scheduling Manager **2.0.2** is loaded, saved revision **160** has **8 schedules,
+  9 sub-schedules and 13 bands**, and all **39 native entities** are available
+  across **18 devices**. Away is off and no commands are applying. All four
+  card/loader/legacy-forwarder HTTP routes returned 200. Installed-file comparison
+  found only the documented `2.0.2-local-oneoff-22799084` loader outside the known
+  release file contents. The candidate differs in 10 installed files and adds
+  3 files. The existing custom HA image/config mount were verified; activation
+  was subsequently approved and completed as recorded below.
+
+### Approved production deployment — 2026-11-17
+
+- User explicitly approved local deployment and one restart. Installed only the
+  10 differing integration files, 3 new files and both legacy `/local/` forwarders.
+  All installed integration files now match the 2.1.0 candidate byte-for-byte.
+  Preserved the existing custom HA image and config bind mount.
+- HA's supported configuration check returned valid with no errors or warnings.
+  Submitted one `homeassistant.restart` request at **22:17:36 UTC**. The WebSocket
+  closed before the service response; observed connection refusal during shutdown
+  and subsequent RUNNING recovery with the integration loaded. No second restart
+  request was sent.
+- Revision advanced **160 → 161** for the independent-copy migration. All **11
+  climate memberships** retain their previous effective setback with sharing off.
+  Removing only the new membership/display metadata and revision increment yields
+  the exact pre-deployment model SHA-256. Thus schedule content, execution-array
+  order, original category display placement and captured one-off data are retained:
+  **8 schedules, 9 sub-schedules, 13 bands**.
+- All **39 native entities** are available and all **18 device records** remain
+  pre-existing (registry creation timestamps predate the restart). No commands are
+  applying; command status is empty and no storage error is reported.
+- Root HTML registers the outer loader as **`?v=2.1.0`**. Card, loader and both
+  updated legacy forwarders return HTTP 200. Served card and loader hashes match
+  the candidate; card SHA-256:
+  `a8125cc47c69ed327c8d2fb7d76e2bf3f13b73a42cbb9bdded3eb925dd92348d`.
+- Logs since the restart request contain only HA's standard custom-integration
+  warning for Scheduling Manager; no scheduler errors, blocking-call reports or
+  unhandled-task warnings were found. Next: refresh the dashboard and confirm the
+  sharing controls and ordering arrows in normal use, including the iPad.
+
+## HA 2026.11.0 compatibility verification — 2026-11-06
+
+- All **237 tests across 13 backend suites passed** against the real
+  `ghcr.io/home-assistant/home-assistant:2026.11.0` image, with networking disabled,
+  a read-only repository mount, temporary HA configurations and mocked devices.
+- Includes config-entry setup/unload/reload, migration and registry identity,
+  scheduled climate/state actions, one-off execution and recovery, timed Away,
+  timezone/DST/solar behaviour, API permissions and persistence failures.
+- The suite includes both frontend registration/payload checks and the HACS-only
+  installation test, which serves the bundled loader/card through HA's HTTP API
+  without manual resources or `/config/www` files.
+- Only test infrastructure needed adjustment: initialize config entries before
+  entity-registry loading, initialize HA's frame helper in lifecycle fixtures,
+  and expect HA 2026.11's device-prefixed legacy `friendly_name`. The migration
+  regression still verifies the exact stored custom name, icon and entity ID.
+  No integration runtime code or production files were changed.
+- Cold timezone/Astral loading and runtime audit passed without integration loop
+  I/O, integration warnings or blocking-call reports. The separate real-climate
+  service fixture emits deprecation notices for its mock's old temperature
+  attributes; these attributes belong to the test device, not the scheduler.
+- Focused HA 2026.10.1 cold-start and registry-migration regressions also passed
+  after the fixture changes. This was a local compatibility run, not a new CI
+  matrix run, coverage measurement or release. Subsequent frontend verification
+  is recorded next.
+
+### Browser and tablet follow-up — 2026-11-06
+
+- Production build and all **26 frontend unit tests** passed. The complete mocked
+  dashboard suite passed **89/89 in Chromium**.
+- Ran the complete suite in WebKit using the supported Playwright **v1.56.0-noble**
+  Docker image: **86 passed, 3 explicitly skipped**. The three native swipe/drag
+  tests require Chromium's CDP touch injection, unavailable in Playwright WebKit;
+  all three passed in Chromium. WebKit touch taps, popup editing, previews,
+  reconnect recovery and one-off badge geometry all passed.
+- A WebKit protocol issue reported SVG text's bounding box at the enclosing SVG
+  origin. Confirmed that in-page `getBoundingClientRect()` and screenshots show
+  the correct location, then used that API for both rectangles in the existing
+  label/badge geometry assertion. The relative-position requirement is unchanged.
+  All five affected native-touch/styling cases passed again in Chromium.
+- Also loaded the actual HA **2026.11.0 frontend** and automatically registered
+  **v2.0.5** card in a disposable HA container, onboarded through supported APIs.
+  Used an emulated iPad with mock schedule/API data mounted in an isolated DOM
+  container after real HA frontend bootstrap. Both Chromium and WebKit passed
+  active/preview badge geometry, touch editing, popup containment, Cancel without
+  writes and no page-wide overflow at **768×1024** and **1024×768**. No page errors;
+  maximum measured icon-centre offset was **0.0000153 CSS pixels**. Portrait and
+  landscape WebKit preview/popup screenshots were visually reviewed.
+- The HA test configuration omitted discovery/default_config and contained no
+  real devices or production credentials. Removed the disposable HA container,
+  its memory-backed configuration and temporary test credentials afterward.
+  Production was not restarted or changed.
+- These checks cover automated WebKit rendering, not a physical iPad's particular
+  iPadOS/app version or cached bundle. Actual-device confirmation remains: open
+  Scheduling Manager in the iPad HA app, check the one-off badge in both
+  orientations, open/cancel a time-band popup and verify touch scrolling/dragging
+  on a disposable schedule before relying on those gestures. No product code
+  changes, commit/push or release were required for this follow-up.
+
 ## Release 2.0.5: centred one-off badge artwork on iPad
 
 - Replaced the badge's HTML `ha-icon`/SVG `foreignObject` and CSS scaling with

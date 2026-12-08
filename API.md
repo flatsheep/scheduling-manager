@@ -1,6 +1,6 @@
 # Authenticated WebSocket API · version 1
 
-Scheduling Manager 2.0 uses the `scheduling_manager` integration, action, WebSocket and storage namespace. See [migration](docs/MIGRATION.md) when upgrading from 1.x.
+Visual Scheduler uses the `scheduling_manager` integration, action, WebSocket and storage namespace. See [migration](docs/MIGRATION.md) when upgrading from 1.x.
 
 Since 1.8.0, get/subscribe/mutation replies additionally include `active_schedules`
 (section UUID → current running boolean) and `locations` (authorized entity-setting
@@ -32,6 +32,16 @@ Schedule/entity shape is described below. `editable` reflects administrator stat
 
 Since integration 1.6.0, results also include `solar_times`: eight HA-local ISO calendar date keys (today through today+7), each mapping `sunrise`, `sunset`, `dawn`, `dusk`, `noon`, `midnight` to an integer local minute or null if that event does not occur. This is computed display data, not part of the persisted model or revision. Location/elevation/timezone changes invalidate calculation caches; ordinary scheduler notifications refresh the table at least daily.
 
+## `scheduling_manager.get_schedule` (read-only HA action)
+
+No fields; requires response data. Returns the same public schedule document as
+`scheduling_manager/get`, including timezone and eight days of resolved solar times.
+Signed-in callers receive the same entity-read permission filtering as WebSocket
+readers; HA-internal callers can read the complete document. `editable` is always
+false. The handler resolves the currently loaded manager on each call and fails
+while it is unloaded. Reads never run schedules, persist data or change targets.
+This is the supported credential-free interface for local planning integrations.
+
 ## `scheduling_manager/subscribe`
 
 No extra fields. Acknowledges with a result, immediately sends an event with the same shape as `get`, then pushes configuration/Away/error updates. Standard HA `unsubscribe_events` with the `subscription` ID removes the subscription; closing the connection also unsubscribes. Subscriptions do not execute schedules.
@@ -59,14 +69,19 @@ Fields:
 - `section_id`: stable UUID.
 - `section`: required for upsert; full section draft, with matching ID.
 - `settings`: optional UUID-keyed shared settings updates; may reference only memberships in this draft. Deletes must not send settings updates. Existing entity identity cannot be replaced. New registry identity is resolved by the backend, never trusted from the client.
+- `display_position` (2.1): optional nonnegative category-local position for this
+  row. Oversized positions append. Omission retains its old position within the
+  same category; new/category-changed schedules append. Save and placement commit
+  atomically under the existing revision guard.
 
 An upsert section has:
 ```text
 {
   id: UUID, name: nonempty trimmed string, category: string | null,
-  enabled: boolean, away_enabled: boolean,
+  enabled: boolean, away_enabled: boolean, display_order: nonnegative integer,
   entities: [
-    {entity_key: UUID, target: {value: finite number, unit: "°C" | "°F"}},
+    {entity_key: UUID, target: {value: finite number, unit: "°C" | "°F"},
+     setback?: {value: finite number, unit: "°C" | "°F"}, setback_shared?: boolean},
     {entity_key: UUID, start_state: string | finite number, end_state: string | finite number}
   ],
   sub_schedules: [{
@@ -90,7 +105,22 @@ Days are Monday=0. Enforce 1–7 disjoint nonempty weekday sets, 0–10 bands pe
 
 Dynamic endpoints (1.6.0): each optional definition contains exactly `event` and `offset`. Events are `sunrise | sunset | dawn | dusk | noon | midnight`; offsets are integer minutes from −300 through +300. Absent/null definitions canonicalize to fixed time. The required minute fields remain five-minute fixed anchors for switching back to fixed mode, not cached solar results, and may match/cross when a dynamic definition is present. Runtime resolution uses HA's local date/location and whole-minute solar events, adds offsets, then clamps to 0–1440. **Since 1.6.3, Start always anchors crossing: if Start exceeds End, End becomes Start**, irrespective of which endpoint is dynamic; endpoints never swap. A collapsed band produces only an end occurrence at the common Start instant and is never active. Missing solar events skip the whole band for that date. Solar-driven overlaps follow normal endpoint order/last-command semantics; dynamic configuration is not silently reordered. Save, startup recovery, Enable and Away exit use the same resolver. Schema/storage version 1 is retained as an optional-field extension.
 
-Climate members require temperature targets and shared setbacks. State members require both `start_state` and `end_state`, validated against current capabilities. Numeric state members additionally retain `start_unit` / `end_unit`; missing units on first assignment default to current metadata, while omitted units on updates retain saved units. A unit change requires explicit correction. Non-climate end states are never stored as shared setbacks.
+Climate members require temperature targets and effective setbacks. Since 2.1,
+`setback_shared` defaults to false for new memberships and `member.setback` stores
+their independent Stop value. Missing membership fields are retained from the
+saved membership on edits; legacy new-member input can seed the value through
+`settings[key].setback`. That settings field now represents the opt-in shared pool.
+Checked memberships resolve Stop from the pool and return its current value in
+their membership `setback` field; unchecked memberships remain independent.
+
+The first opt-in seeds from its current local value unless a different pool value
+is explicitly submitted. Joining an existing pool adopts its value; editing that
+pool affects only opted-in memberships. Leaving copies its current value locally.
+Existing pre-2.1 memberships are converted into independent copies at their old
+temperature, with one revision increment to invalidate old drafts. Selected
+one-off snapshots and pending commands are preserved. Storage schema remains 1.
+
+State members require both `start_state` and `end_state`, validated against current capabilities. Numeric state members additionally retain `start_unit` / `end_unit`; missing units on first assignment default to current metadata, while omitted units on updates retain saved units. A unit change requires explicit correction. Non-climate end states are never stored as shared setbacks.
 
 Only this explicit section operation applies. Omitted unrelated sections are never deleted. Proposed shared setback updates are included in the same atomic snapshot. Config revisions, Away state and runtime journal are backend-owned.
 
@@ -162,9 +192,25 @@ section-save cutover. Section disable and applicable Away mode remain independen
 gates. Read-only schedule entity band attributes include the saved `enabled` and
 `disabled_until` fields; a past deadline overrides the saved false flag.
 
-`away_enabled` defaults to true for existing/new sections and is a normal section edit committed on Save. Away-disabled sections continue ordinary transitions during global Away. Participating climate entities receive shared setback; participating state entities are suspended without state commands. Saving state memberships during Away never changes them immediately.
+`away_enabled` defaults to true for existing/new sections and is a normal section edit committed on Save. Away-disabled sections continue ordinary transitions during global Away. Participating climate entities receive a captured effective setback; participating state entities are suspended without state commands. Saving state memberships during Away never changes them immediately.
+
+On Away entry, each climate entity selects the last active participating section
+in execution order, or the last participant if none is active, and captures its
+effective Stop value. Backend-owned `runtime.away_targets` persists this source
+and temperature. Calendar changes/restarts do not reselect it. Explicit changes
+to the selected effective setback update the target; independent edits elsewhere
+do not. Source deletion cancels its work without commands and retains the captured
+value for any remaining participants. Exit clears captures. One-off pending Stops
+retain their frozen value in the journal even when delivery is overridden by Away.
 
 `category` (added in 1.3.0) is a trimmed, case-sensitive name or null; an omitted/empty value defaults to unassigned. Categories are derived from saved section assignments, so there is no orphan registry to clean up. A category-only or name-only update retains runtime cursor/history and pending commands; it does not issue temperature/state commands or alter the execution definition. Filtering/sorting are frontend presentation operations and never reorder this API's saved `schedules` array.
+
+`display_order` (2.1) is normalised per-category presentation metadata. Use the
+Save `display_position` argument to move a row, rather than changing execution
+array positions. Legacy rows initially keep their existing category order.
+Display changes do not alter event tie ordering or Away selection precedence and
+do not create execution cutovers or new device commands. Normal due-event recovery
+and automatic expiry can still be processed before a revision-guarded Save.
 
 Optional sub-schedule `name` is validated as a string, trimmed, and omitted when blank. Unnamed legacy records remain valid. Sub-schedule name-only updates preserve runtime/Away history and pending commands. Execution-changing saves retain unrelated overdue occurrences atomically rather than skipping them when advancing the global cursor.
 

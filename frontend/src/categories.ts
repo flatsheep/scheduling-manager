@@ -47,12 +47,17 @@ export function visibleSchedules(sections:Section[],filters:ScheduleFilters,loca
         includes(filters.floors,location?.floor_id?`floor:${location.floor_id}`:'none');
     })));
 }
-export function categoryGroups(sections:Section[],active:Record<string,boolean>={}):CategoryGroup[] {
+export function categoryGroups(sections:Section[],active:Record<string,boolean>={},preview?:{id:string;position:number}):CategoryGroup[] {
   const groups=new Map<string,CategoryGroup>();
   for(const section of sections){
     const key=categoryKey(section);
     if(!groups.has(key))groups.set(key,{key,name:section.category?.trim()||'Unassigned',sections:[],active:0});
     const group=groups.get(key)!;group.sections.push(section);if(active[section.id])group.active++;
+  }
+  for(const group of groups.values()){
+    const positions=new Map(group.sections.map((section,index)=>[section.id,index]));
+    group.sections.sort((a,b)=>(a.display_order??positions.get(a.id)!)-(b.display_order??positions.get(b.id)!));
+    if(preview){const at=group.sections.findIndex(section=>section.id===preview.id);if(at!==-1){const [edited]=group.sections.splice(at,1);group.sections.splice(Math.max(0,Math.min(preview.position,group.sections.length)),0,edited);}}
   }
   return [...groups.values()];
 }

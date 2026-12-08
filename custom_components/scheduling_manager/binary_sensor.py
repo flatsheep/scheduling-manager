@@ -13,6 +13,7 @@ from homeassistant.util import slugify
 from .const import DOMAIN, SIGNAL
 from .runtime import ScheduleConfigEntry
 from .scheduler import Manager, away_for, climate
+from .setbacks import setback
 
 DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
@@ -26,7 +27,8 @@ def section_attributes(manager: Manager, section: dict[str, Any], activity: dict
         entry: dict[str, Any] = {"entity_id": setting["entity_id"]}
         if climate(manager.model, member["entity_key"]):
             entry["start"] = {"temperature": deepcopy(member["target"])}
-            entry["end"] = {"temperature": deepcopy(setting["setback"])}
+            entry["end"] = {"temperature": deepcopy(setback(manager.model, member))}
+            entry["setback_shared"] = member.get("setback_shared", False)
         else:
             entry["start"] = {"state": member["start_state"]}
             entry["end"] = {"state": member["end_state"]}

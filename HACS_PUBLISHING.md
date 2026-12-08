@@ -2,7 +2,7 @@
 
 ## Single-download package
 
-- `manifest.json` classifies Scheduling Manager as a `service`, so its config
+- `manifest.json` classifies Visual Scheduler as a `service`, so its config
   entry is managed in HA's normal Integrations grid, independently of its entities.
 - `hacs.json` supplies the display name and existing HA 2026.7.0 minimum.
 - One integration lives under `custom_components/scheduling_manager/`.
@@ -45,7 +45,7 @@ integration directory; existing 1.x installations use the
    returns HTTP 200 and the first public HACS repository-validation job passed:
    https://github.com/flatsheep/scheduling-manager/actions/runs/39483958924/job/118839451544
    HACS validation runs automatically on subsequent pushes.
-4. Search for Scheduling Manager in HACS's default catalogue and download it.
+4. Search for Visual Scheduler in HACS's default catalogue and download it.
    Custom-repository setup remains a fallback. Confirm the real
    end-user card-picker installation and the documented upgrade from a manual
    install. Repository validation is not itself an end-to-end installation test.

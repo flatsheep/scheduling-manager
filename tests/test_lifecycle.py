@@ -1,5 +1,6 @@
 """Real config flow, config-entry setup/unload, switch and Store API tests."""
 from pathlib import Path
+from copy import deepcopy
 import shutil
 import tempfile
 import unittest
@@ -9,6 +10,7 @@ from homeassistant import loader
 from homeassistant.core import HomeAssistant
 from homeassistant.core import Context
 from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import frame
 from homeassistant.config_entries import ConfigEntry, ConfigEntries, ConfigEntryState, SOURCE_USER
 from homeassistant.auth import auth_manager_from_config
 from homeassistant.setup import async_setup_component
@@ -49,6 +51,7 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         root=Path(__file__).resolve().parents[1]
         shutil.copytree(root/'custom_components',Path(self.tmp.name)/'custom_components',ignore=shutil.ignore_patterns('__pycache__'))
         loader.async_setup(self.hass)
+        frame.async_setup(self.hass)
         self.hass.config_entries=ConfigEntries(self.hass,{})
         await self.hass.config_entries.async_initialize()
         dr.async_setup(self.hass)
@@ -297,7 +300,13 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(migrated.name, 'My custom name')
             self.assertEqual(migrated.icon, 'mdi:star')
             self.assertEqual(controls[band['id']].entity_id, legacy.entity_id)
-            self.assertEqual(controls[band['id']].attributes['friendly_name'], 'My custom name')
+            # HA 2026.11 composes legacy friendly_name from device + entity,
+            # including user names; the stored custom name above is unchanged.
+            from homeassistant.const import __version__
+            expected_name = 'My custom name'
+            if tuple(int(part) for part in __version__.split('.')[:2]) >= (2026, 11):
+                expected_name = 'sub_schedule_1 My custom name'
+            self.assertEqual(controls[band['id']].attributes['friendly_name'], expected_name)
             devices = dr.async_get(self.hass)
             parent_id = registry.async_get(controls[section['id']].entity_id).device_id
             sub_id = registry.async_get(controls[sub['id']].entity_id).device_id
@@ -334,8 +343,11 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(remaining[0].identifiers, {(DOMAIN, 'manager')})
 
     async def test_unassigned_activity_and_away_entities_attach_without_identity_changes(self):
+        from homeassistant.helpers import label_registry as lr
         from test_backend import NOW, fixture
 
+        await lr.async_load(self.hass)
+        label = lr.async_get(self.hass).async_create('Keep label').label_id
         await async_setup_component(self.hass, 'climate', {})
         with patch('custom_components.scheduling_manager.scheduler.dt_util.utcnow', return_value=NOW):
             entry = ConfigEntry(domain=DOMAIN, title='Scheduling Manager', data={}, options={}, source=SOURCE_USER,
@@ -353,7 +365,7 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
             before = {}
             for entity_id in ids:
                 registered = registry.async_update_entity(entity_id, device_id=None, name='Custom ' + entity_id,
-                                                         icon='mdi:star', labels={'keep-label'})
+                                                          icon='mdi:star', labels={label})
                 before[entity_id] = registered
             self.assertTrue(await self.hass.config_entries.async_setup(entry.entry_id))
             await self.hass.async_block_till_done()
@@ -363,13 +375,13 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(registered.unique_id, before[entity_id].unique_id)
                 self.assertEqual(registered.name, before[entity_id].name)
                 self.assertEqual(registered.icon, 'mdi:star')
-                self.assertEqual(registered.labels, {'keep-label'})
+                self.assertEqual(registered.labels, {label})
                 self.assertIsNotNone(registered.device_id)
             parent_id = registry.async_get(registry.async_get_entity_id('switch', DOMAIN, f'{DOMAIN}_disabled_{section["id"]}')).device_id
             self.assertEqual(registry.async_get(ids[0]).device_id, parent_id)
             manager_device = dr.async_get(self.hass).async_get(registry.async_get(ids[1]).device_id)
             self.assertEqual(manager_device.identifiers, {(DOMAIN, 'manager')})
-            self.assertEqual(manager_device.name, 'Scheduling Manager')
+            self.assertEqual(manager_device.name, 'Visual Scheduler')
             self.assertEqual(len(er.async_entries_for_config_entry(registry, entry.entry_id)), 5)
 
     async def test_control_writes_require_admin_but_internal_automations_are_supported(self):
@@ -440,6 +452,9 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         from aiohttp.test_utils import TestClient, TestServer
         from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL, add_extra_js_url
         from custom_components.scheduling_manager.frontend import CARD_PATH, CARD_URL
+        from test_backend import NOW, fixture
+
+        self.enterContext(patch('custom_components.scheduling_manager.scheduler.dt_util.utcnow', return_value=NOW))
 
         entry = ConfigEntry(domain=DOMAIN, title='Scheduling Manager', data={}, options={}, source=SOURCE_USER,
                             unique_id=DOMAIN, version=1, minor_version=1, discovery_keys={}, subentries_data=[])
@@ -449,7 +464,24 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         modules = self.hass.data[DATA_EXTRA_MODULE_URL]
         self.assertIn(CARD_URL, modules.urls)
         add_extra_js_url(self.hass, '/unrelated-card.js')
+        self.hass.states.async_set('climate.kitchen', 'heat', {
+            'supported_features': 1, 'min_temp': 7, 'max_temp': 35, 'target_temp_step': .5,
+        })
+        section, settings = fixture()
+        await entry.runtime_data.save_section(0, 'upsert', section['id'], section, settings)
         await entry.runtime_data.set_away(True)
+        await self.hass.async_block_till_done()
+        saved_model = deepcopy(entry.runtime_data.model)
+        registry = er.async_get(self.hass)
+        devices = dr.async_get(self.hass)
+        away = registry.async_get('switch.scheduling_manager_away')
+        devices.async_update_device(away.device_id, name='Scheduling Manager')
+
+        def entity_identities():
+            return {record.unique_id: (record.id, record.entity_id, record.device_id)
+                    for record in er.async_entries_for_config_entry(registry, entry.entry_id)}
+
+        saved_entities = entity_identities()
 
         async with TestClient(TestServer(self.hass.http.app)) as client:
             response = await client.get(CARD_URL)
@@ -460,6 +492,7 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
             response = await client.get(CARD_PATH)
             bundle = await response.read()
             self.assertIn(b'scheduling-manager-card', bundle)
+            self.assertIn(b'Visual Scheduler', bundle)
             alias = await client.get(f'/{DOMAIN}/scheduling-manager-card.js')
             self.assertEqual(await alias.read(), bundle)
 
@@ -467,8 +500,12 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn(CARD_URL, modules.urls)
             self.assertIn('/unrelated-card.js', modules.urls)
             self.assertTrue(await self.hass.config_entries.async_setup(entry.entry_id))
+            await self.hass.async_block_till_done()
             self.assertIn(CARD_URL, modules.urls)
-            self.assertTrue(entry.runtime_data.model['away'])
+            self.assertEqual(entry.title, 'Scheduling Manager')
+            self.assertEqual(entry.runtime_data.model, saved_model)
+            self.assertEqual(entity_identities(), saved_entities)
+            self.assertEqual(devices.async_get(away.device_id).name, 'Visual Scheduler')
             response = await client.get(CARD_PATH)
             self.assertEqual(await response.read(), bundle)
             await self.hass.config_entries.async_remove(entry.entry_id)
@@ -555,6 +592,7 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result['type'],'form')
         result=await flow.async_step_user({})
         self.assertEqual(result['type'],'create_entry')
+        self.assertEqual(result['title'],'Visual Scheduler')
 
     async def test_real_light_select_number_service_helpers(self):
         from homeassistant.components.light import LightEntity, ColorMode, DATA_COMPONENT as LIGHT

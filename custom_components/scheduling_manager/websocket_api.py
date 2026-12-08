@@ -60,7 +60,7 @@ async def get(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, 
     """Read the loaded config-entry manager."""
     manager = get_manager(hass)
     if manager is None:
-        connection.send_error(msg["id"], "not_loaded", "Set up Scheduling Manager first")
+        connection.send_error(msg["id"], "not_loaded", "Set up Visual Scheduler first")
         return
     connection.send_result(msg["id"], visible(manager, connection.user))
 
@@ -71,7 +71,7 @@ async def capabilities(hass: HomeAssistant, connection: ActiveConnection, msg: d
     """Discover only capabilities visible to the requesting user."""
     manager = get_manager(hass)
     if manager is None:
-        connection.send_error(msg["id"], "not_loaded", "Set up Scheduling Manager first")
+        connection.send_error(msg["id"], "not_loaded", "Set up Visual Scheduler first")
         return
     connection.send_result(
         msg["id"],
@@ -110,7 +110,7 @@ async def mutation(
         return
     manager = get_manager(hass)
     if manager is None:
-        connection.send_error(msg["id"], "not_loaded", "Set up Scheduling Manager first")
+        connection.send_error(msg["id"], "not_loaded", "Set up Visual Scheduler first")
         return
     try:
         await action(manager)
@@ -131,6 +131,7 @@ async def mutation(
         vol.Required("section_id"): str,
         vol.Optional("section"): dict,
         vol.Optional("settings", default={}): dict,
+        vol.Optional("display_position"): vol.All(int, vol.Range(min=0)),
     }
 )
 @websocket_api.async_response
@@ -141,7 +142,12 @@ async def save(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str,
         connection,
         msg,
         lambda manager: manager.save_section(
-            msg["expected_revision"], msg["operation"], msg["section_id"], msg.get("section"), msg["settings"]
+            msg["expected_revision"],
+            msg["operation"],
+            msg["section_id"],
+            msg.get("section"),
+            msg["settings"],
+            **({"display_position": msg["display_position"]} if "display_position" in msg else {}),
         ),
     )
 

@@ -21,5 +21,5 @@ class SchedulingManagerFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: 
             if len(sources) > 1:
                 return self.async_abort(reason="multiple_legacy_entries")
             data = {"legacy_entry_id": sources[0].entry_id} if sources else {}
-            return self.async_create_entry(title="Scheduling Manager", data=data)
+            return self.async_create_entry(title="Visual Scheduler", data=data)
         return self.async_show_form(step_id="user", data_schema=vol.Schema({}))

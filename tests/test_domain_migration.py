@@ -11,6 +11,7 @@ from uuid import uuid4
 from homeassistant import loader
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState, SOURCE_USER
 from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import label_registry as lr
 from homeassistant.helpers.storage import Store
 from homeassistant.setup import async_setup_component
 
@@ -98,26 +99,30 @@ class DomainMigrationTests(unittest.IsolatedAsyncioTestCase):
         self.original = deepcopy(snapshot)
         self.legacy_store = Store(self.hass, VERSION, LEGACY_DOMAIN)
         await self.legacy_store.async_save(snapshot)
+        await lr.async_load(self.hass)
+        labels = lr.async_get(self.hass)
+        self.label_ids = {name: labels.async_create(name).label_id
+                          for name in ('Schedule label', 'Child label', 'Entity label', 'Updated label')}
         devices = dr.async_get(self.hass)
         parent = devices.async_get_or_create(config_entry_id=self.source.entry_id,
                      identifiers={(LEGACY_DOMAIN, 'schedule_' + section['id'])}, name='Downstairs',
                      entry_type=dr.DeviceEntryType.SERVICE)
         self.parent_id = parent.id
-        devices.async_update_device(parent.id, name_by_user='My schedule', labels={'schedule-label'})
+        devices.async_update_device(parent.id, name_by_user='My schedule', labels={self.label_ids['Schedule label']})
         device_id = parent.id
         self.child_id = None
         if child and hasattr(devices, 'async_get_or_create_child'):
             sub = section['sub_schedules'][0]
             created = devices.async_get_or_create_child(config_entry_id=self.source.entry_id,
                          parent_device_id=parent.id, identifiers={(LEGACY_DOMAIN, 'sub_schedule_' + sub['id'])}, name='Weekdays')
-            devices.async_update_child_device(created.id, name_by_user='My weekdays', labels={'child-label'})
+            devices.async_update_child_device(created.id, name_by_user='My weekdays', labels={self.label_ids['Child label']})
             device_id = self.child_id = created.id
         registry = er.async_get(self.hass)
         self.away = registry.async_get_or_create('switch', LEGACY_DOMAIN, LEGACY_DOMAIN + '_away',
                           config_entry=self.source, suggested_object_id='heating_schedule_away')
         control = registry.async_get_or_create('switch', LEGACY_DOMAIN, LEGACY_DOMAIN + '_disabled_' + section['sub_schedules'][0]['id'],
                           config_entry=self.source, device_id=device_id, suggested_object_id='schedule_manager_band_disabled')
-        registry.async_update_entity(control.entity_id, name='My band', icon='mdi:timer', labels={'entity-label'})
+        registry.async_update_entity(control.entity_id, name='My band', icon='mdi:timer', labels={self.label_ids['Entity label']})
         self.control = registry.async_get(control.entity_id)
         self.target = ConfigEntry(domain=DOMAIN, title='Scheduling Manager', data={'legacy_entry_id': self.source.entry_id},
                                   options={}, source=SOURCE_USER, unique_id=DOMAIN, version=1, minor_version=1,
@@ -155,7 +160,7 @@ class DomainMigrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(control.id, self.control.id)
         self.assertEqual(control.name, 'My band')
         self.assertEqual(control.icon, 'mdi:timer')
-        self.assertEqual(control.labels, {'entity-label'})
+        self.assertEqual(control.labels, {self.label_ids['Entity label']})
         self.assertEqual(control.config_entry_id, self.target.entry_id)
         self.assertIsNone(control.disabled_by)
         self.assertNotEqual(control.device_id, self.control.device_id)
@@ -183,12 +188,12 @@ class DomainMigrationTests(unittest.IsolatedAsyncioTestCase):
         parent = next(device for device in entry_devices(devices, self.target.entry_id)
                       if (DOMAIN, 'schedule_' + section['id']) in device.identifiers)
         self.assertEqual(parent.name_by_user, 'My schedule')
-        self.assertEqual(parent.labels, {'schedule-label'})
+        self.assertEqual(parent.labels, {self.label_ids['Schedule label']})
         if self.child_id:
             child = devices.async_get(er.async_get(self.hass).async_get(self.control.entity_id).device_id)
             self.assertEqual(child.parent_device_id, parent.id)
             self.assertEqual(child.name_by_user, 'My weekdays')
-            self.assertEqual(child.labels, {'child-label'})
+            self.assertEqual(child.labels, {self.label_ids['Child label']})
 
     async def test_unavailable_pending_command_is_not_lost_or_dispatched(self):
         await self.setup_source(pending=True)
@@ -354,8 +359,8 @@ class DomainMigrationTests(unittest.IsolatedAsyncioTestCase):
         devices = dr.async_get(self.hass)
         parent = next(device for device in entry_devices(devices, self.target.entry_id)
                       if (DOMAIN, 'schedule_' + self.original['model']['schedules'][0]['id']) in device.identifiers)
-        devices.async_update_device(parent.id, name_by_user='Updated after handover', labels={'updated-label'})
+        devices.async_update_device(parent.id, name_by_user='Updated after handover', labels={self.label_ids['Updated label']})
         await self.complete_handover()
         self.assertEqual(self.target.state, ConfigEntryState.LOADED)
         self.assertEqual(devices.async_get(parent.id).name_by_user, 'Updated after handover')
-        self.assertEqual(devices.async_get(parent.id).labels, {'updated-label'})
+        self.assertEqual(devices.async_get(parent.id).labels, {self.label_ids['Updated label']})

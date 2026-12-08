@@ -1,6 +1,6 @@
 {
   "domain": "scheduling_manager",
-  "name": "Scheduling Manager",
+  "name": "Visual Scheduler",
   "codeowners": ["@flatsheep"],
   "config_flow": true,
   "dependencies": ["climate", "frontend", "http", "websocket_api"],
@@ -10,5 +10,5 @@
   "issue_tracker": "https://github.com/flatsheep/scheduling-manager/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "2.0.5"
+  "version": "2.1.0"
 }

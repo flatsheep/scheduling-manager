@@ -1,3 +1,4 @@
+get_schedule:
 get_disabled:
   fields:
     path:

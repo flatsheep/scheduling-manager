@@ -1,4 +1,4 @@
-# Scheduling Manager
+# Visual Scheduler
 
 <p align="right"><a href="https://www.buymeacoffee.com/flatsheep"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy me a coffee" height="32" width="116"></a></p>
 
@@ -16,7 +16,7 @@ follow sunrise and sunset with offsets.
 Scheduling runs inside Home Assistant, even when your dashboard is closed.
 Manual device adjustments stay in place until the next relevant transition.
 
-![Scheduling Manager overview with grouped schedules and aligned timelines](docs/images/overview.png)
+![Visual Scheduler overview with grouped schedules and aligned timelines](docs/images/overview.png)
 
 - **Multiple devices per schedule**, each with its own Start/Stop settings, such
   as different room temperatures or ON/OFF states for lights.
@@ -30,8 +30,8 @@ Manual device adjustments stay in place until the next relevant transition.
   for participating schedules, indefinitely or until a chosen time.
 - **HA automation controls**, collapsible categories and area/floor/activity filters.
 
-**Integration and card: 2.0.5 · Home Assistant 2026.7+**
-Tested on HA 2026.7.0, 2026.8.1, 2026.9.4 and 2026.10.1.
+**Integration and card: 2.1.0 · Home Assistant 2026.7+**
+See [test results](TEST_RESULTS.md) for verified HA versions and the current validation scope.
 
 **Upgrading from 1.x?** Version 2.0 completes the integration's rename. Follow the
 [one-time migration](docs/MIGRATION.md) to transfer your existing schedules:
@@ -46,40 +46,64 @@ targets need updating. Read the guide before upgrading; do not delete the old en
 
 ## Install
 
-Scheduling Manager is included in HACS's default catalogue. One HACS download
-includes the integration and its matching dashboard card. No separate JavaScript
-resource or YAML is needed.
+Visual Scheduler (formerly Scheduling Manager) is in the community catalogue
+shared by Home Assistant's **Marketplace** and older **HACS** installations.
+One installation includes the
+integration and its matching dashboard card. No separate JavaScript resource or
+YAML is needed.
 
-1. Open **HACS** and search for **Scheduling Manager**.
-2. Download **Scheduling Manager**, then **restart Home Assistant**.
+### Home Assistant 2026.11 or newer: Marketplace
+
+1. Open **Settings → Marketplace** and search for **Visual Scheduler**.
+2. Select **Install** and follow the integration's setup flow. A fresh Marketplace
+   installation goes directly to setup without a restart.
+3. Add the dashboard card using the steps below.
+
+Marketplace is built into HA 2026.11; do not install standalone HACS on these
+versions. Existing HACS installations, downloads, custom repositories and update
+entities are carried over automatically when HA upgrades. See the official
+[Marketplace guide](https://www.home-assistant.io/integrations/marketplace/).
+
+### Home Assistant 2026.10 or older: HACS
+
+1. Open **HACS** and search for **Visual Scheduler**.
+2. Download it, then **restart Home Assistant**.
 3. Open **Settings → Devices & services → Add integration**, search for
-   **Scheduling Manager**, and add it.
-4. Create a dedicated dashboard view and choose **Panel (single card)** as its
-   view type. Give the view a title, such as *Scheduling Manager*.
-5. Choose **Add card → By card**, search for **Scheduling Manager**, then select
-   it as the view's single card. Save and leave dashboard editing.
-6. Choose **＋ Schedule** to begin your first routine.
+   **Visual Scheduler**, and add it.
 
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=flatsheep&repository=scheduling-manager&category=integration)
+
+### Add the dashboard card
+
+1. Create a dedicated dashboard view and choose **Panel (single card)** as its
+   view type. Give the view a title, such as *Visual Scheduler*.
+2. Choose **Add card → By card**, search for **Visual Scheduler**, then select
+   it as the view's single card. Save and leave dashboard editing.
+3. Choose **＋ Schedule** to begin your first routine.
 
 Panel layout is recommended because it gives the timelines and device settings
 room to sit together. Other dashboard layouts are supported too. The card uses
 the **dashboard view's title** as its heading; an untitled view leaves it blank.
 
 Refresh your browser or reopen the companion app if the card is not listed yet.
-Updates follow the same pattern: download in HACS, restart HA, refresh the dashboard.
-Your saved schedules are retained.
+For updates, use **Settings → Updates** or the installed project in Marketplace;
+older HA versions use HACS. Install the update, follow the restart notice, then
+refresh the dashboard. Your saved schedules and existing dashboard cards are
+retained. Existing integration entries and dashboard views keep their saved titles.
+If an existing card still shows **Scheduling Manager** as its heading, open
+**Edit dashboard → Edit view**, change the view title to **Visual Scheduler**,
+and save. No restart is needed for a dashboard title change.
 
 <details>
-<summary>Not appearing in HACS? Add the custom repository as a fallback</summary>
+<summary>Not appearing in the catalogue? Add the repository as a fallback</summary>
 
-New catalogue entries can take up to **8 hours** to appear in HACS. If you cannot
-find Scheduling Manager in search, you can add it manually:
+On HA 2026.11+, select **Add from link** in Marketplace and enter
+`https://github.com/flatsheep/scheduling-manager`. Follow the GitHub connection
+prompt if needed, then install the integration.
 
-1. Open **HACS → ⋮ → Custom repositories**.
-2. Add `https://github.com/flatsheep/scheduling-manager` with category **Integration**.
-3. Search for **Scheduling Manager**, then follow the download, restart and setup
-   steps above.
+On older HACS, new catalogue entries can take up to **8 hours** to appear. Open
+**HACS → ⋮ → Custom repositories**, add the same URL with category **Integration**,
+then follow the HACS installation steps above.
 
 If you already installed it as a custom repository, keep your existing installation;
 there is no need to remove or re-add the integration.
@@ -89,7 +113,7 @@ there is no need to remove or re-add the integration.
 <details>
 <summary>Manual installation, YAML cards and older installations</summary>
 
-1. Download [scheduling-manager-2.0.5.zip](https://github.com/flatsheep/scheduling-manager/releases/download/v2.0.5/scheduling-manager-2.0.5.zip)
+1. Download [scheduling-manager-2.1.0.zip](https://github.com/flatsheep/scheduling-manager/releases/download/v2.1.0/scheduling-manager-2.1.0.zip)
    from the release.
 2. Extract `custom_components/scheduling_manager/` into your HA
    configuration's `custom_components/` directory. Create that directory if needed.
@@ -131,8 +155,14 @@ Each device can have different values within the same schedule.
 
 For thermostats, **orange is the Start target** and **blue is the Stop setback**.
 For example, Lounge could receive 21°C at Start and 13°C at Stop. Tap either
-value while editing to change it. A thermostat's setback is shared across its
-schedules; its Start target is specific to each schedule.
+value while editing to change it. Targets and setbacks are **independent per
+schedule by default**. In the setback popup, tick **Share setback across schedules**
+to use a common value with other schedules that opt in for the same thermostat.
+
+Existing shared values are copied into independent schedule values on upgrade,
+without changing their temperatures. The first opt-in seeds the shared value from
+its current setback; later opt-ins adopt it. Unticking sharing copies the current
+shared value into that schedule. Apply changes the draft; Save commits it.
 
 For other devices, those positions hold Start/Stop states or values, such as
 **ON → Hall light → OFF**. The small trash control removes a device from the
@@ -186,6 +216,11 @@ if it should continue normally. Both choices become active on Save.
 **Apply edits the draft; Save activates it. Cancel discards unsaved changes.**
 Every retained group needs selected weekdays and the schedule needs at least one
 supported entity. Empty day groups are allowed and remain inactive.
+
+While adding or editing, **↑ / ↓ at the right edge of the edit box, level with its
+title**, move the schedule within its current category. Save keeps the new order;
+Cancel restores it. Unassigned schedules can be ordered in the same way. This is
+display order only: it does not change same-time command precedence or category order.
 
 After saving, the backend runs the timetable independently of the dashboard.
 Ordinary recurring edits affect future transitions; saving during an existing
@@ -312,6 +347,13 @@ The Away switch and header control operate the same saved flag. Timed returns
 survive restarts. Away is immediate and independent of the editor: cancelling an
 open schedule draft does not undo an Away toggle.
 
+If a thermostat has different setbacks in several participating schedules, Away
+captures the active schedule's setback when it starts. Ties use the existing
+execution order; if none is active, the last participating schedule supplies it.
+That value survives calendar changes and restarts. Editing the selected setback
+updates the Away target; editing another independent setback does not. Moving
+rows with ↑ / ↓ never changes this selection order.
+
 ## Categories, filters and day previews
 
 Use **Category** while editing to assign an existing category, create a new one,
@@ -346,7 +388,7 @@ Schedules, sub-schedules and recurring bands expose native **Disabled** switches
 **Settings → Devices & services → Entities**.
 
 Each schedule device groups its read-only **Active** sensor with its **Disabled**
-switch. A separate **Scheduling Manager** device contains the global **Away**
+switch. A separate **Visual Scheduler** device contains the global **Away**
 switch. These native entities work independently of the dashboard card.
 
 Schedules and their sub-schedules are grouped as parent/child devices on HA 2026.9+:
@@ -398,7 +440,7 @@ UUID-stable references and more examples, see the
 - **Manual changes last until the next relevant transition.** There is no
   continuous enforcement loop. If schedules share an entity, the last command wins.
 - **Thermostats use temperature commands only.** HVAC modes and presets are not
-  changed. Start targets are per schedule; each thermostat's Stop setback is shared.
+  changed. Start targets and Stop setbacks are per schedule; setback sharing is opt-in.
 - **Other writable entities** use their real HA actions and advertised options:
   switches/lights, covers, selects, numbers, text, date/time values and more.
   Read-only and unsupported devices are excluded.
@@ -448,8 +490,9 @@ If no transition was missed, the manager does not reassert settings. Missed even
 are reduced to the latest required state rather than replaying a sequence of old
 Starts and Stops. Times use HA's timezone, including its DST handling.
 
-**Removing Scheduling Manager:** delete its entry under **Settings → Devices &
-services**, remove the dashboard card and uninstall in HACS. Scheduling stops
+**Removing Visual Scheduler:** delete its entry under **Settings → Devices &
+services**, remove the dashboard card and uninstall in Marketplace (or HACS on
+older HA versions). Scheduling stops
 without changing device settings. Saved schedules are retained if you later add
 the integration again; permanent data removal is described in
 [removal and recovery](HA_STANDARDS.md#removal-and-recovery).

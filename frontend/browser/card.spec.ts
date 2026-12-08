@@ -270,7 +270,8 @@ test('unavailable sub-schedule controls are hidden and appear when usable',async
   expect(await page.evaluate(()=>(window as any).mock.writes.length)).toBe(0);
   expect(await page.evaluate(()=>(window as any).mock.saved.model.schedules[0].sub_schedules[0].days)).toHaveLength(7);
 });
-test('touch scrolling cancels hold and does not create or drag a band',async({browser})=>{
+test('touch scrolling cancels hold and does not create or drag a band',async({browser,browserName})=>{
+  test.skip(browserName!=='chromium','Native touch swipes require Chromium CDP; WebKit supports taps only.');
   const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true});const phone=await context.newPage();await phone.clock.install({time:new Date('2026-07-06T10:00:00Z')});await phone.goto('/');await phone.getByRole('button',{name:'Edit Schedule 1',exact:true}).click();
   const timeline=phone.locator('.editing hsm-timeline');await timeline.scrollIntoViewIfNeeded();const rect=(await timeline.boundingBox())!;const x=rect.x+200,y=rect.y+100;const session=await context.newCDPSession(phone);
   await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-100,y:y-10}]});await phone.clock.runFor(650);await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
@@ -528,14 +529,15 @@ test('reference layout has a lighter theme panel, paired entity grid and inline 
   await page.screenshot({path:'../artifacts/reference-layout-desktop.png',fullPage:true});
   await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:'../artifacts/reference-layout-phone.png',fullPage:true});
 });
-test('Scheduling Manager branding registers only the canonical card type',async({page})=>{
-  expect(await page.evaluate(()=>(window as any).customCards.find((card:any)=>card.type==='scheduling-manager-card')?.name)).toBe('Scheduling Manager');
+test('Visual Scheduler branding registers only the canonical card type',async({page})=>{
+  expect(await page.evaluate(()=>(window as any).customCards.find((card:any)=>card.type==='scheduling-manager-card')?.name)).toBe('Visual Scheduler');
   expect(await page.evaluate(()=>!!customElements.get('scheduling-manager-card'))).toBe(true);
   expect(await page.evaluate(()=>customElements.get(['heating','schedule','manager','card'].join('-')))).toBeUndefined();
 });
 test.describe('monitor touchscreen dragging',()=>{
   test.use({hasTouch:true,viewport:{width:1920,height:1100}});
-  test('held touch dragging prevents native context menus and keeps five-minute snapping',async({page})=>{
+  test('held touch dragging prevents native context menus and keeps five-minute snapping',async({page,browserName})=>{
+    test.skip(browserName!=='chromium','Native touch swipes require Chromium CDP; WebKit supports taps only.');
     await page.getByRole('button',{name:'Edit Schedule 1',exact:true}).click();const timeline=page.locator('.editing hsm-timeline');const marker=timeline.getByRole('button',{name:/Target start 12:00/});
     const box=(await marker.boundingBox())!,axis=(await timeline.locator('.axis').boundingBox())!;
     const x=box.x+box.width/2,y=box.y+16,session=await page.context().newCDPSession(page);
@@ -842,7 +844,8 @@ test('large entity lists show six entries and scroll by controls and keyboard on
 
 test.describe('phone entity scrolling',()=>{
   test.use({hasTouch:true,viewport:{width:390,height:844}});
-  test('touch scrolls the bounded entity list without moving the timeline or writing data',async({page})=>{
+  test('touch scrolls the bounded entity list without moving the timeline or writing data',async({page,browserName})=>{
+    test.skip(browserName!=='chromium','Native touch swipes require Chromium CDP; WebKit supports taps only.');
     await page.evaluate(()=>{const m=(window as any).mock,s=m.saved.model.schedules[0],card=document.querySelector('scheduling-manager-card') as any;for(let i=0;i<10;i++){const key=crypto.randomUUID(),entity_id=`climate.touch_${i}`;m.saved.model.entity_settings[key]={entity_id,registry_id:null,setback:{value:13,unit:'°C'}};card.hass.states[entity_id]={state:'heat',attributes:{friendly_name:`Touch entity ${i+1}`}};s.entities.push({entity_key:key,target:{value:21,unit:'°C'}});}m.notify();});
     const section=page.locator('section[aria-label="Schedule 1"]'),list=section.locator('.entity-list');await list.scrollIntoViewIfNeeded();
     const box=(await list.boundingBox())!,before=await section.locator('hsm-timeline').boundingBox(),session=await page.context().newCDPSession(page);

@@ -1,4 +1,4 @@
-# Migrating from 1.x to Scheduling Manager 2.0
+# Migrating from 1.x to Visual Scheduler (2.x)
 
 Version 2.0 completes the project rename. There is one canonical integration,
 `scheduling_manager`, and one card type, `custom:scheduling-manager-card`.
@@ -6,7 +6,7 @@ Version 2.0 completes the project rename. There is one canonical integration,
 ## One-time upgrade
 
 1. Install the 2.0 package through HACS or the release ZIP, then restart HA.
-2. Open **Settings → Devices & services → Add integration → Scheduling Manager**.
+2. Open **Settings → Devices & services → Add integration → Visual Scheduler** (named **Scheduling Manager** in older 2.x releases).
    Confirm setup once. The new integration detects the 1.x entry and saved data.
 3. Wait for setup to finish. The migration stops the old scheduler, transfers its
    saved schedules and execution journal, and migrates entities. The old entry

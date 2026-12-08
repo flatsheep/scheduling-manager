@@ -3,7 +3,7 @@ import {test,expect} from '@playwright/test';
 test('initial startup waits without a raw command error and recovers automatically',async({page})=>{
   await page.goto('/?starting');
   const card=page.locator('scheduling-manager-card');
-  await expect(card).toContainText('Loading Scheduling Manager');
+  await expect(card).toContainText('Loading Visual Scheduler');
   await expect(card.getByRole('status')).toContainText('Retrying automatically');
   await expect(card).not.toContainText('Unknown command');
   await page.evaluate(()=>{(window as any).mock.unavailable=false;});

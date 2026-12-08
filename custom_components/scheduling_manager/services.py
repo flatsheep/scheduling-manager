@@ -12,10 +12,33 @@ from .const import DOMAIN
 from .controls import matches_path
 from .runtime import get_manager
 from .validation import Invalid
+from .websocket_api import visible
 
 
 async def async_register(hass: HomeAssistant) -> None:
     """Register once; handlers resolve the live config-entry manager each call."""
+
+    async def get_schedule(call: ServiceCall) -> dict[str, Any]:
+        """Expose the public read contract to local integrations without credentials."""
+        user = None
+        if call.context.user_id:
+            user = await hass.auth.async_get_user(call.context.user_id)
+            if user is None:
+                raise Unauthorized()
+        manager = get_manager(hass)
+        if manager is None:
+            raise HomeAssistantError("Set up Visual Scheduler first")
+        result = visible(manager, user) if user is not None else manager.public()
+        result["editable"] = False
+        return result
+
+    hass.services.async_register(
+        DOMAIN,
+        "get_schedule",
+        get_schedule,
+        schema=vol.Schema({}),
+        supports_response=SupportsResponse.ONLY,
+    )
 
     async def handle(call: ServiceCall) -> dict[str, Any]:
         user = None
@@ -25,7 +48,7 @@ async def async_register(hass: HomeAssistant) -> None:
                 raise Unauthorized()
         manager = get_manager(hass)
         if manager is None:
-            raise HomeAssistantError("Set up Scheduling Manager first")
+            raise HomeAssistantError("Set up Visual Scheduler first")
         try:
             if call.service == "set_disabled":
                 await manager.set_disabled(call.data["path"], call.data["disabled"])

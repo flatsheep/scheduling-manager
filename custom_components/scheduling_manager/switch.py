@@ -193,7 +193,7 @@ class AwaySwitch(SwitchEntity):
     def device_info(self) -> dr.DeviceInfo:
         return dr.DeviceInfo(
             identifiers={(DOMAIN, "manager")},
-            name="Scheduling Manager",
+            name="Visual Scheduler",
             entry_type=dr.DeviceEntryType.SERVICE,
         )
 

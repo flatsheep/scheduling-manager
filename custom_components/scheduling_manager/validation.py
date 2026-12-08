@@ -8,6 +8,7 @@ from uuid import UUID
 from homeassistant.util.unit_conversion import TemperatureConverter
 from .actions import state_value
 from .dynamic import SOLAR_EVENTS
+from .ordering import normalise as normalise_order
 
 
 class Invalid(ValueError):
@@ -91,6 +92,8 @@ def validate(model, capabilities):
     require(all(isinstance(s, dict) and isinstance(s.get("entities"), list) and
                 all(isinstance(m, dict) for m in s["entities"]) for s in schedules), "schedules", "Invalid sections or memberships")
     referenced = {m.get("entity_key") for s in schedules for m in s["entities"] if isinstance(m.get("entity_key"), str)}
+    pooled = {m.get("entity_key") for s in schedules for m in s["entities"]
+              if isinstance(m.get("entity_key"), str) and (m.get("setback_shared", False) or "setback" not in m)}
     settings = {key: setting for key, setting in settings.items() if key in referenced}
     seen = set()
     used = set()
@@ -102,7 +105,14 @@ def validate(model, capabilities):
         require(isinstance(eid, str) and "." in eid and eid not in entity_ids, key, "Invalid or duplicate entity")
         entity_ids.add(eid)
         if eid.startswith("climate."):
-            temperature(setting.get("setback"), capabilities.get(eid), f"{key}.setback")
+            if key in pooled:
+                temperature(setting.get("setback"), capabilities.get(eid), f"{key}.setback")
+            else:
+                # A dormant pool must not block valid independent values after a
+                # device unit/step change. First opt-in seeds from the local value.
+                value = setting.get("setback")
+                require(isinstance(value, dict) and value.get("unit") in ("°C", "°F"), key, "Expected a setback value and unit")
+                number(value.get("value"), key)
         else:
             require(capabilities.get(eid, {}).get("supported"), key, "Entity has no supported state-setting action")
             setting.pop("setback", None)
@@ -115,6 +125,8 @@ def validate(model, capabilities):
         category = section.get("category")
         require(category is None or isinstance(category, str), path + ".category", "Expected a category name or null")
         section["category"] = (category.strip() or None) if category is not None else None
+        require(type(section.get("display_order", 0)) is int and section.get("display_order", 0) >= 0,
+                path + ".display_order", "Expected a nonnegative display position")
         require(isinstance(section.get("sub_schedules"), list) and all(isinstance(s, dict) for s in section["sub_schedules"]), path, "Invalid sub-schedules")
         for obj in [section, *section.get("sub_schedules", [])]:
             identifier(obj.get("id"), path + ".id")
@@ -134,6 +146,11 @@ def validate(model, capabilities):
             eid = settings[key]["entity_id"]
             if eid.startswith("climate."):
                 temperature(member.get("target"), capabilities.get(eid), path + ".target")
+                require(type(member.get("setback_shared", False)) is bool, path + ".setback_shared", "Expected boolean")
+                member["setback_shared"] = member.get("setback_shared", False)
+                value = settings[key]["setback"] if member["setback_shared"] else member.get("setback", settings[key]["setback"])
+                temperature(value, capabilities.get(eid), path + ".setback")
+                member["setback"] = deepcopy(value)
             else:
                 for endpoint in ("start_state", "end_state"):
                     state_value(member.get(endpoint), capabilities.get(eid), path + "." + endpoint)
@@ -144,6 +161,8 @@ def validate(model, capabilities):
                         require(member.get(field, unit) == unit, path + "." + field, "Entity unit changed; choose this state value again")
                         member[field] = unit
                 member.pop("target", None)
+                member.pop("setback", None)
+                member.pop("setback_shared", None)
         subs = section.get("sub_schedules")
         require(isinstance(subs, list) and 1 <= len(subs) <= 7, path, "Use one to seven sub-schedules")
         days: set[int] = set()
@@ -211,4 +230,5 @@ def validate(model, capabilities):
                     previous = end
             sub["bands"] = sorted(bands, key=lambda b: b["start_minute"])
     result["entity_settings"] = {key: value for key, value in settings.items() if key in used}
+    normalise_order(result)
     return result

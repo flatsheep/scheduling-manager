@@ -13,7 +13,8 @@ const temperature=value=>({value,unit:'°C'});
 const setting=(entity_id)=>({entity_id,registry_id:null,setback:temperature(13)});
 const band=(start,end)=>({id:id(),start_minute:start,end_minute:end});
 const sub=(days,bands)=>({id:id(),days,bands});
-const section=(name,keys,subs)=>({id:id(),name,enabled:true,entities:keys.map(entity_key=>({entity_key,target:temperature(21)})),sub_schedules:subs});
+// Existing shared-setting regressions use explicitly opted-in memberships.
+const section=(name,keys,subs)=>({id:id(),name,enabled:true,entities:keys.map(entity_key=>({entity_key,target:temperature(21),setback_shared:true})),sub_schedules:subs});
 window.mock={writes:[],fail:false,subscriptions:[],saved:{editable:true,timezone:'Europe/London',status:{},model:{revision:1,away:false,entity_settings:{[kitchen]:setting('climate.kitchen'),[lounge]:setting('climate.lounge'),[master]:setting('climate.master'),[ensuite]:setting('climate.ensuite')},schedules:[section('Schedule 1',[kitchen,lounge],[sub([0,1,2,3,4,5,6],[band(120,320),band(720,960)])]),section('Schedule 2',[kitchen],[sub([0,1,2,3,4,5,6],[band(720,960)])]),section('Schedule 3',[master,ensuite],[sub([1],[band(720,960)])])]}}};
 const names=['Kitchen','Lounge','Master Bedroom with a long friendly name','Ensuite','Office'];
 mock.unavailable=new URLSearchParams(location.search).has('starting');
@@ -76,7 +77,14 @@ const hass={states:Object.fromEntries(caps.map(c=>[c.entity_id,{attributes:{frie
   }
   if(msg.type.endsWith('/save_section')){
     const model=mock.saved.model;const i=model.schedules.findIndex(s=>s.id===msg.section_id);
-    if(msg.operation==='delete')model.schedules.splice(i,1);else{if(i===-1)model.schedules.push(msg.section);else model.schedules[i]=msg.section;Object.assign(model.entity_settings,msg.settings);}
+    const previous=i<0?undefined:model.schedules[i],category=section=>section.category||null;
+    if(msg.operation==='delete')model.schedules.splice(i,1);else{
+      if(i===-1)model.schedules.push(msg.section);else model.schedules[i]=msg.section;Object.assign(model.entity_settings,msg.settings);
+      const peers=model.schedules.filter(s=>s.id!==msg.section_id&&category(s)===category(msg.section)).sort((a,b)=>(a.display_order??model.schedules.indexOf(a))-(b.display_order??model.schedules.indexOf(b)));
+      const position=msg.display_position??(previous&&category(previous)===category(msg.section)?previous.display_order??peers.length:peers.length);
+      peers.splice(Math.max(0,Math.min(position,peers.length)),0,msg.section);peers.forEach((section,index)=>section.display_order=index);
+    }
+    for(const group of new Set(model.schedules.map(category))){const peers=model.schedules.filter(s=>category(s)===group).sort((a,b)=>(a.display_order??model.schedules.indexOf(a))-(b.display_order??model.schedules.indexOf(b)));peers.forEach((section,index)=>section.display_order=index);}
   }
   mock.saved.model.revision++;notify();return structuredClone(mock.saved);
 }};

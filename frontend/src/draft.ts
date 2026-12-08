@@ -1,5 +1,7 @@
 import type {Band, Capability, Draft, EntityState, Model, Section, SolarMinutes, Sub} from './types';
 import {resolvedBand,validDynamic} from './dynamic';
+import {categoryGroups,categoryKey} from './categories';
+import {setbackFor} from './setbacks';
 export function uuid():string {
   if(typeof crypto.randomUUID==='function')return crypto.randomUUID();
   // getRandomValues is available on HTTP origins where randomUUID is restricted.
@@ -20,8 +22,10 @@ export function parseTime(value: string): number {
 }
 export function newSub(): Sub { return {id: uuid(), days: [], bands: []}; }
 export function begin(model: Model, section?: Section, name = ''): Draft {
-  return {section: section ? clone(section) : {id: uuid(), name, enabled: true, away_enabled: true, entities: [], sub_schedules: [newSub()]},
-    settings: clone(model.entity_settings), revision: model.revision, selected: 0, deleted: false, isNew: !section};
+  const value:Section=section?clone(section):{id:uuid(),name,enabled:true,away_enabled:true,entities:[],sub_schedules:[newSub()]};
+  const peers=categoryGroups(model.schedules).find(group=>group.key===categoryKey(value))?.sections??[];
+  return {section:value,settings:clone(model.entity_settings),revision:model.revision,selected:0,deleted:false,isNew:!section,
+    display_position:section?Math.max(0,peers.findIndex(peer=>peer.id===section.id)):peers.length};
 }
 export function bandError(sub: Sub, start: number, end: number, except?: string, definition?:Band): string {
   const dynamic=!!(definition?.start_dynamic||definition?.end_dynamic);
@@ -77,7 +81,7 @@ export function draftError(draft: Draft, caps: Capability[]): string {
       if(cap.kind==='number'&&[member.start_unit,member.end_unit].some(unit=>unit!==undefined&&unit!==(cap.unit??'')))return `Unit changed; choose both values again for ${cap.name}.`;
       continue;
     }
-    for (const value of [setting.setback, member.target]) {
+    for (const value of [setbackFor(member,setting), member.target]) {
       if(!value)return `Choose temperatures for ${cap.name}.`;
       // Unit conversions are validated authoritatively by HA; untouched values
       // remain explicitly labelled in their stored unit in the card.
