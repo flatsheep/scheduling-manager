@@ -47,14 +47,22 @@ def visible(manager: Manager, user: User) -> dict[str, Any]:
     result["activation_until"] = {key: value for key, value in result["activation_until"].items() if key in visible_ids}
     result["locations"] = entity_locations(manager.hass, model["entity_settings"])
     pending = manager.snapshot["runtime"]["pending"]
-    visible_pending = {key for key, command in pending.items()
-                       if (user.permissions.check_entity(removed["entity_id"], POLICY_READ)
-                           if (removed := command.get("removed_setting")) else key in allowed)}
-    result["status"] = {key: value for key, value in result["status"].items()
-                        if key in visible_pending and user.permissions.check_entity(value["entity_id"], POLICY_READ)}
+    visible_pending = {
+        key
+        for key, command in pending.items()
+        if (
+            user.permissions.check_entity(removed["entity_id"], POLICY_READ)
+            if (removed := command.get("removed_setting"))
+            else key in allowed
+        )
+    }
+    result["status"] = {
+        key: value
+        for key, value in result["status"].items()
+        if key in visible_pending and user.permissions.check_entity(value["entity_id"], POLICY_READ)
+    }
     result["applying"] = any(
-        key in visible_pending and key not in manager.snapshot["runtime"]["errors"]
-        for key in pending
+        key in visible_pending and key not in manager.snapshot["runtime"]["errors"] for key in pending
     )
     result["editable"] = user.is_admin
     return result
@@ -232,9 +240,14 @@ async def enable_band(hass: HomeAssistant, connection: ActiveConnection, msg: di
 @websocket_api.async_response
 async def activation(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Toggle a time-limited manual run through the serialized manager."""
-    await mutation(hass, connection, msg, lambda manager: manager.set_activation(
-        msg["expected_revision"], msg["section_id"], msg["active"], msg.get("minutes"), defer_dispatch=True
-    ))
+    await mutation(
+        hass,
+        connection,
+        msg,
+        lambda manager: manager.set_activation(
+            msg["expected_revision"], msg["section_id"], msg["active"], msg.get("minutes"), defer_dispatch=True
+        ),
+    )
 
 
 def register(hass: HomeAssistant) -> None:

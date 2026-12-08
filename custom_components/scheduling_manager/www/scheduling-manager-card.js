@@ -1901,7 +1901,7 @@ var SchedulingManagerCard = class extends i4 {
     const enabled = section.enabled !== false;
     const deadline = this.saved.active_schedules?.[section.id] ? void 0 : this.saved.activation_until?.[section.id];
     const countdown = deadline ? activationCountdown(deadline) : void 0;
-    const activationLabel = `Activate Now${typeof section.activate_now === "number" ? ` (${section.activate_now}m)` : ""}`;
+    const activationLabel = `${editing ? "Manual Activation" : "Activate Now"}${typeof section.activate_now === "number" ? ` (${section.activate_now}m)` : ""}`;
     const preview = !editing && this.peek?.sectionId === section.id ? section.sub_schedules.find((schedule) => schedule.id === this.peek.subId) : void 0;
     const displayedSub = preview ?? sub;
     const displayedSubNumber = displayedSub ? section.sub_schedules.indexOf(displayedSub) + 1 : void 0;
@@ -2125,8 +2125,8 @@ var SchedulingManagerCard = class extends i4 {
       };
       return b2`<div class="fixed-time" role="group" aria-label=${`${label} time`}><select aria-label=${`${label} hour`} .value=${l3(pad(hour))} @change=${(e5) => change("hour", e5)}>${Array.from({ length: 24 }, (_2, h4) => b2`<option value=${pad(h4)} ?selected=${h4 === hour}>${pad(h4)}</option>`)}</select><span aria-hidden="true">:</span><select aria-label=${`${label} minute`} .value=${l3(pad(minute))} @change=${(e5) => change("minute", e5)}>${minutes.map((m3) => b2`<option value=${pad(m3)} ?selected=${m3 === minute}>${pad(m3)}</option>`)}</select></div>`;
     };
-    const activationPopup = p4.kind === "activation-config" || p4.kind === "activation-start" || p4.kind === "activation-notice";
-    return b2`<div class="backdrop"><div class=${`dialog popup-${p4.kind}`} role="dialog" aria-modal="true" aria-label=${activationPopup ? "Activate Now" : p4.kind === "away" ? "Away mode" : "Schedule editor"} @keydown=${(e5) => {
+    const activationTitle = p4.kind === "activation-config" ? "Manual Activation" : p4.kind === "activation-start" || p4.kind === "activation-notice" ? "Activate Now" : void 0;
+    return b2`<div class="backdrop"><div class=${`dialog popup-${p4.kind}`} role="dialog" aria-modal="true" aria-label=${activationTitle ?? (p4.kind === "away" ? "Away mode" : "Schedule editor")} @keydown=${(e5) => {
       if (e5.key === "Escape" && !this.busy) {
         this.popup = void 0;
       }
@@ -2142,7 +2142,7 @@ var SchedulingManagerCard = class extends i4 {
         }
       }
     }}><form @submit=${this.applyPopup}>
-      <h3>${activationPopup ? "Activate Now" : p4.kind === "name" ? "New schedule" : p4.kind === "entities" ? "Add entity" : p4.kind === "temperature" ? "Edit temperature" : p4.kind === "state" ? "Edit state" : p4.kind === "band" ? "Time band" : p4.kind === "category" ? "Schedule category" : p4.kind === "filters" ? "Filter schedules" : p4.kind === "away" ? "Away mode" : "Sub-schedules"}</h3>
+      <h3>${activationTitle ?? (p4.kind === "name" ? "New schedule" : p4.kind === "entities" ? "Add entity" : p4.kind === "temperature" ? "Edit temperature" : p4.kind === "state" ? "Edit state" : p4.kind === "band" ? "Time band" : p4.kind === "category" ? "Schedule category" : p4.kind === "filters" ? "Filter schedules" : p4.kind === "away" ? "Away mode" : "Sub-schedules")}</h3>
       ${p4.kind === "activation-notice" ? b2`<p>${alreadyActive}</p>` : A}
       ${p4.kind === "activation-config" || p4.kind === "activation-start" ? b2`<label>${p4.kind === "activation-config" ? "Default duration" : "Activate for"}<select ?disabled=${this.busy} .value=${l3(String(p4.kind === "activation-config" ? p4.choice : p4.minutes))} @change=${(e5) => {
       const value = e5.target.value;
@@ -2371,7 +2371,7 @@ var SchedulingManagerCard = class extends i4 {
     .fixed-time{display:flex;align-items:center;gap:3px}.dialog .fixed-time select{min-width:0;flex:1;padding:10px 3px;font-variant-numeric:tabular-nums}
     section.preview-open{z-index:4}.preview-selection{position:relative;display:grid;align-self:flex-start;min-width:0;max-width:100%}.preview-selection>.view-sub-number{grid-area:1/1;justify-self:start}.preview-size{grid-area:1/1;display:grid;visibility:hidden;pointer-events:none;min-width:26px;min-height:26px;box-sizing:border-box;max-width:100%;margin-left:4px;padding:5px 8px;font-size:11px;font-weight:600;line-height:1.2}.preview-size>span{grid-area:1/1;min-width:0;overflow-wrap:anywhere}.preview-options{position:absolute;z-index:5;top:calc(100% + 4px);left:4px;display:flex;flex-direction:column;gap:4px;margin:0;padding:5px;border:1px solid var(--divider-color,#777);border-radius:6px;background:var(--ha-card-background,var(--card-background-color,#fff));width:max-content;max-width:260px;max-height:120px;overflow:auto;box-sizing:border-box;box-shadow:0 3px 10px #0003}.preview-options button{text-align:left;font-size:11px;padding:6px 8px;overflow-wrap:anywhere;flex-shrink:0}.preview-options>span{font-size:11px;padding:6px}
      @media(max-width:850px){:host{--timeline-min-width:900px}section{grid-template-columns:1fr}.schedule-panel{border-bottom:1px solid var(--primary-text-color,#111)}.timeline-region{padding:8px;grid-column:1}.category-watermark{top:auto;bottom:116px;max-width:55%}.disabled-schedule .category-watermark{bottom:12px;max-width:40%}.disabled-label{top:52px;left:12px;right:50%;text-align:left}.empty.disabled-empty{height:68px}.header-heading{flex-basis:100%}header .header-space{display:none}.entity span{font-size:13px}.entity button{min-height:40px}.section-meta .tools button,header button{min-height:40px}.editing .entity button{min-height:44px}.editing .section-meta{padding-right:86px}.editing .timeline-region>.days{padding-right:0}}
-    @media(max-width:420px){header{padding:10px 8px 6px}.entities{gap:4px}.entity button{min-width:30px;padding:4px 2px}.entity .remove{min-width:28px}.name{font-size:20px}.days{gap:4px}.days button{padding:6px 8px}}
+    @media(max-width:420px){header{padding:10px 8px 6px}.entities{gap:4px}.entity button{min-width:30px;padding:4px 2px}.entity .remove{min-width:28px}.name{font-size:20px}.days{gap:4px}.days button{padding:6px 8px}.edit-actions{gap:4px}.edit-actions button{font-size:10px;padding-inline:4px}}
   `;
   }
 };

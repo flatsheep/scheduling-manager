@@ -125,7 +125,7 @@ last-command-wins ordering.
 
 ## Activate Now
 
-In the schedule editor, select **Activate Now** next to **+ Entity** and **Away included**.
+In the schedule editor, select **Manual Activation** next to **+ Entity** and **Away included**.
 Choose a default duration from 15 minutes to 6 hours in 15-minute steps, or choose
 **Selectable on activation** to be asked each time. Select **Apply**, then **Save**.
 To remove the lightning button, set the duration to **Off** and save.

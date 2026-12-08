@@ -210,7 +210,7 @@ start of the next. **23:59 as Stop means following midnight**, not a one-minute 
 Use **Category** to group related schedules, such as *Heating* or *Lights*.
 Choose **Away included** if Away should pause this schedule, or **Away excluded**
 if it should continue normally. Both choices become active on Save.
-To add a manual run button, configure [**Activate Now**](#activate-now) here too.
+To add a manual run button, configure [**Manual Activation**](#activate-now) here too.
 
 ![Schedule editor actions for Entity, Away participation, Category, Delete, Cancel and Save](docs/images/edit-actions.png)
 
@@ -293,11 +293,11 @@ See [one-off behaviour and recovery](docs/ONE_OFF_BANDS.md).
 Use **Activate Now** to run an idle schedule without changing its timetable.
 This feature is available on the `main` branch and is not in the published 2.1.0 release.
 
-1. Add or edit a schedule and select **Activate Now** next to **＋ Entity** and
+1. Add or edit a schedule and select **Manual Activation** next to **＋ Entity** and
    **Away included**. The feature is off by default.
 2. Choose a fixed duration from **15 minutes to 6 hours** in 15-minute steps, or
    choose **Selectable on activation** to pick a duration each time. A fixed setting
-   appears in the editor as, for example, **Activate Now (60m)**.
+   appears in the editor as, for example, **Manual Activation (60m)**.
 3. Select **Apply**, then **Save**. In view mode, a lightning bolt appears just to
    the left of **Disable**. Click it to apply the schedule's Start settings.
 
@@ -310,7 +310,7 @@ You cannot start a manual run while the schedule is already active, disabled, or
 suspended by Away. The deadline survives a Home Assistant restart. Disabling the
 schedule, entering Away for an included schedule, or saving changes to the entity
 list or Start/Stop settings ends the run. To remove the button, select **Off** in
-the **Activate Now** editor, then **Apply** and **Save**.
+the **Manual Activation** dialog, then **Apply** and **Save**.
 
 ## Pause schedules or bands
 

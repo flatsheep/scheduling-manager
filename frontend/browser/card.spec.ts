@@ -21,12 +21,12 @@ test('Activate Now can be configured, run for a fixed duration, stopped, and tur
   const edit=page.getByRole('button',{name:'Edit Schedule 1',exact:true});
   await expect(lightning).toHaveCount(0);
   await edit.click();
-  await page.getByRole('button',{name:'Activate Now',exact:true}).click();
+  await page.getByRole('button',{name:'Manual Activation',exact:true}).click();
   const duration=page.getByRole('combobox',{name:'Default duration'});
   await expect(duration.locator('option')).toHaveCount(26);
   await duration.selectOption('60');
   await page.getByRole('button',{name:'Apply',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Activate Now (60m)',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByRole('button',{name:'Manual Activation (60m)',exact:true})).toHaveAttribute('aria-pressed','true');
   await page.getByRole('button',{name:'Save',exact:true}).click();
   await expect(lightning).toHaveAttribute('aria-pressed','false');
   await expect(lightning).toHaveCSS('width','32px');
@@ -41,7 +41,7 @@ test('Activate Now can be configured, run for a fixed duration, stopped, and tur
   await lightning.click();
   await expect(lightning).toHaveAttribute('aria-pressed','false');
   await edit.click();
-  await page.getByRole('button',{name:'Activate Now (60m)',exact:true}).click();
+  await page.getByRole('button',{name:'Manual Activation (60m)',exact:true}).click();
   await duration.selectOption('off');
   await page.getByRole('button',{name:'Apply',exact:true}).click();
   await page.getByRole('button',{name:'Save',exact:true}).click();
@@ -631,7 +631,7 @@ test('reference edit layout keeps trash left of Cancel, paired memberships and b
   await expect(panel.locator('.section-meta .trash-icon')).toHaveCount(0);await expect(panel.locator('.edit-bottom .section-trash .trash-icon')).toHaveCount(1);await expect(panel.locator('.entity .trash-icon')).toHaveCount(4);
   const boxes=await panel.locator('.entity').evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return{x:r.x,y:r.y,bottom:r.bottom};}));expect(Math.abs(boxes[0].y-boxes[1].y)).toBeLessThan(1);expect(boxes[1].x).toBeGreaterThan(boxes[0].x);expect(Math.abs(boxes[2].y-boxes[3].y)).toBeLessThan(1);
   const header=(await panel.locator('.section-meta').boundingBox())!,footer=(await panel.locator('.edit-footer').boundingBox())!;expect(header.y+header.height).toBeLessThanOrEqual(boxes[0].y+1);expect(footer.y).toBeGreaterThanOrEqual(Math.max(...boxes.map(b=>b.bottom)));
-  await expect(panel.locator('.edit-actions button')).toHaveText(['＋ Entity','Away included','Activate Now']);await expect(panel.locator('.edit-bottom .tools button')).toHaveText(['','Cancel','Save']);
+  await expect(panel.locator('.edit-actions button')).toHaveText(['＋ Entity','Away included','Manual Activation']);await expect(panel.locator('.edit-bottom .tools button')).toHaveText(['','Cancel','Save']);
   await page.screenshot({path:'../artifacts/reference-edit-desktop.png',fullPage:true});
   await page.getByRole('button',{name:'Remove climate.kitchen',exact:true}).click();await page.getByRole('button',{name:'No',exact:true}).click();await expect(panel.locator('.entity')).toHaveCount(4);
   await page.getByRole('button',{name:'Remove climate.kitchen',exact:true}).click();await page.getByRole('button',{name:'Yes',exact:true}).click();await expect(panel.locator('.entity')).toHaveCount(3);expect(await page.evaluate(()=>(window as any).mock.writes.length)).toBe(0);
