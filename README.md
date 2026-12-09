@@ -32,7 +32,7 @@ Manual device adjustments stay in place until the next relevant transition.
   for participating schedules, indefinitely or until a chosen time.
 - **HA automation controls**, collapsible categories and area/floor/activity filters.
 
-**Integration and card: 2.2.1 · Home Assistant 2026.7+**
+**Integration and card: 2.2.2 · Home Assistant 2026.7+**
 See [test results](TEST_RESULTS.md) for verified HA versions and the current validation scope.
 
 **Upgrading from 1.x?** Version 2.0 completes the integration's rename. Follow the
@@ -115,7 +115,7 @@ there is no need to remove or re-add the integration.
 <details>
 <summary>Manual installation, YAML cards and older installations</summary>
 
-1. Download [scheduling-manager-2.2.1.zip](https://github.com/flatsheep/scheduling-manager/releases/download/v2.2.1/scheduling-manager-2.2.1.zip)
+1. Download [scheduling-manager-2.2.2.zip](https://github.com/flatsheep/scheduling-manager/releases/download/v2.2.2/scheduling-manager-2.2.2.zip)
    from the release.
 2. Extract `custom_components/scheduling_manager/` into your HA
    configuration's `custom_components/` directory. Create that directory if needed.
