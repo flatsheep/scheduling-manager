@@ -306,6 +306,13 @@ During a manual run, the button turns green and shows the time remaining, such a
 they apply when the timer expires. The lightning bolt returns when the run ends.
 A scheduled start or stop takes over immediately and clears the manual run.
 
+| Configure a fixed duration | See the time remaining |
+| --- | --- |
+| <img src="docs/images/manual-activation-editor.png" alt="Bedroom Evening schedule editor with a 60-minute manual activation configured" width="300"> | <img src="docs/images/manual-activation-countdown.png" alt="Bedroom Evening schedule with a green 1h countdown beside Disable" width="300"> |
+
+The editor screenshot shows the earlier **Activate Now (60m)** label. In 2.2.0,
+that same setting is labelled **Manual Activation (60m)**.
+
 You cannot start a manual run while the schedule is already active, disabled, or
 suspended by Away. The deadline survives a Home Assistant restart. Disabling the
 schedule, entering Away for an included schedule, or saving changes to the entity
