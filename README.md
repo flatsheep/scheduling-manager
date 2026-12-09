@@ -308,10 +308,7 @@ A scheduled start or stop takes over immediately and clears the manual run.
 
 | Configure a fixed duration | See the time remaining |
 | --- | --- |
-| <img src="docs/images/manual-activation-editor.png" alt="Bedroom Evening schedule editor with a 60-minute manual activation configured" width="300"> | <img src="docs/images/manual-activation-countdown.png" alt="Bedroom Evening schedule with a green 1h countdown beside Disable" width="300"> |
-
-The editor screenshot shows the earlier **Activate Now (60m)** label. In 2.2.0,
-that same setting is labelled **Manual Activation (60m)**.
+| <img src="docs/images/manual-activation-editor.png" alt="Bedroom Evening schedule editor showing Manual Activation (60m)" width="300"> | <img src="docs/images/manual-activation-countdown.png" alt="Bedroom Evening schedule with a green 1h countdown beside Disable" width="300"> |
 
 You cannot start a manual run while the schedule is already active, disabled, or
 suspended by Away. The deadline survives a Home Assistant restart. Disabling the
