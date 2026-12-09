@@ -8,6 +8,7 @@ import logging
 from typing import Any
 
 from homeassistant.core import Context, HomeAssistant, callback
+from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_point_in_utc_time
@@ -604,20 +605,31 @@ class Manager:
         except Invalid:
             return False
 
-    async def set_activation(self, expected_revision, section_id, active, minutes=None, defer_dispatch=False):
+    def _activation_section(self, section_id, can_control):
+        model = self.model
+        section = next((s for s in model["schedules"] if s["id"] == section_id), None)
+        if can_control is not None and (section is None or not all(
+            can_control(model["entity_settings"][m["entity_key"]]["entity_id"]) for m in section["entities"]
+        )):
+            raise Unauthorized()
+        if section is None:
+            raise Invalid("section_id", "Unknown section")
+        return section
+
+    async def set_activation(self, expected_revision, section_id, active, minutes=None, defer_dispatch=False, *, can_control=None):
         """Start or stop a manual run without changing the saved configuration."""
         async with self.lock:
             require(not self.closed, "manager", "Integration unloaded")
             identifier(section_id, "section_id")
             require(type(active) is bool, "active", "Expected boolean")
+            if can_control is not None:
+                self._activation_section(section_id, can_control)
             now = dt_util.utcnow()
             await self._advance(now)
+            section = self._activation_section(section_id, can_control)
             require(type(expected_revision) is int and expected_revision == self.model["revision"],
                     "revision", "Conflict: reload saved state")
             candidate = deepcopy(self.snapshot)
-            section = next((s for s in candidate["model"]["schedules"] if s["id"] == section_id), None)
-            if section is None:
-                raise Invalid("section_id", "Unknown section")
             mode = section.get("activate_now")
             require(mode is not None, "activate_now", "Enable Activate Now in the schedule editor first")
             activations = candidate["runtime"].setdefault("activations", {})

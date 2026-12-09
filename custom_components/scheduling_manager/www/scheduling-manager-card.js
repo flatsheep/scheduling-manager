@@ -1406,7 +1406,7 @@ var SchedulingManagerCard = class extends i4 {
   }
   cardUpdateNotice() {
     const available = this.saved?.card_version;
-    if (!available || available === "2.2.3") return A;
+    if (!available || available === "2.2.4") return A;
     return b2`<div class="card-update"><p role="status">Reload the dashboard to use Visual Scheduler ${available}.${this.draft ? " Save or cancel your schedule edits first." : this.reloadBlocked ? " Finish the current action first." : ""}</p><button type="button" ?disabled=${this.reloadBlocked} @click=${this.reloadDashboard}>Reload dashboard</button></div>`;
   }
   hidePeek() {
@@ -1910,6 +1910,7 @@ var SchedulingManagerCard = class extends i4 {
     const allDaysAssigned = new Set(section.sub_schedules.flatMap((schedule) => schedule.days)).size === 7;
     const away = this.saved.model.away && section.away_enabled !== false;
     const enabled = section.enabled !== false;
+    const canActivate = this.saved.activation_allowed?.includes(section.id) ?? this.saved.editable;
     const deadline = this.saved.active_schedules?.[section.id] ? void 0 : this.saved.activation_until?.[section.id];
     const countdown = deadline ? activationCountdown(deadline) : void 0;
     const activationLabel = `${editing ? "Manual Activation" : "Activate Now"}${typeof section.activate_now === "number" ? ` (${section.activate_now}m)` : ""}`;
@@ -1930,7 +1931,7 @@ var SchedulingManagerCard = class extends i4 {
         this.changed();
       }
     }}>${section.name}</button>
-        ${!editing ? b2`<div class="tools">${section.activate_now !== void 0 ? b2`<button class=${`activate-now ${countdown ? "running" : "disable"}`} ?disabled=${!this.saved.editable || this.busy || !enabled || away} aria-pressed=${!!countdown} aria-label=${`Activate Now: ${section.name}`} aria-description=${countdown ? `${countdown} remaining. Press to end manual activation.` : A} title=${!enabled ? "Enable this schedule first" : away ? "This schedule is suspended by Away" : countdown ? `${countdown} remaining \xB7 End manual activation` : activationLabel} @click=${() => this.toggleActivation(section)}>${countdown ? b2`<span>${countdown}</span>` : b2`<ha-icon icon="mdi:lightning-bolt" aria-hidden="true"></ha-icon>`}</button>` : A}<button class=${enabled ? "disable" : "enable"} ?disabled=${!this.saved.editable || this.busy} aria-label=${`${enabled ? "Disable" : "Enable"} ${section.name}`} title=${enabled ? "Suspend this schedule; climate entities receive setback" : "Resume this schedule; apply active start values"} @click=${() => this.toggleSection(section)}>${enabled ? "Disable" : "Enable"}</button><button class="burger" ?disabled=${!this.saved.editable || this.busy} aria-label=${`Edit ${section.name}`} @click=${() => this.edit(section)}><ha-icon icon="mdi:cog" aria-hidden="true"></ha-icon></button></div>` : A}
+        ${!editing ? b2`<div class="tools">${section.activate_now !== void 0 ? b2`<button class=${`activate-now ${countdown ? "running" : "disable"}`} ?disabled=${!canActivate || this.busy || !enabled || away} aria-pressed=${!!countdown} aria-label=${`Activate Now: ${section.name}`} aria-description=${countdown ? `${countdown} remaining.${canActivate ? " Press to end manual activation." : ""}` : A} title=${!canActivate ? "You do not have permission to control this schedule" : !enabled ? "Enable this schedule first" : away ? "This schedule is suspended by Away" : countdown ? `${countdown} remaining \xB7 End manual activation` : activationLabel} @click=${() => this.toggleActivation(section)}>${countdown ? b2`<span>${countdown}</span>` : b2`<ha-icon icon="mdi:lightning-bolt" aria-hidden="true"></ha-icon>`}</button>` : A}<button class=${enabled ? "disable" : "enable"} ?disabled=${!this.saved.editable || this.busy} aria-label=${`${enabled ? "Disable" : "Enable"} ${section.name}`} title=${enabled ? "Suspend this schedule; climate entities receive setback" : "Resume this schedule; apply active start values"} @click=${() => this.toggleSection(section)}>${enabled ? "Disable" : "Enable"}</button><button class="burger" ?disabled=${!this.saved.editable || this.busy} aria-label=${`Edit ${section.name}`} @click=${() => this.edit(section)}><ha-icon icon="mdi:cog" aria-hidden="true"></ha-icon></button></div>` : A}
       </div>
       ${section.entities.length > 6 ? b2`<div class="entity-scroll-controls"><span>${section.entities.length} entities</span><button aria-label=${`Scroll ${section.name} entities up`} @click=${(e5) => this.scrollEntities(e5, -1)}>↑</button><button aria-label=${`Scroll ${section.name} entities down`} @click=${(e5) => this.scrollEntities(e5, 1)}>↓</button></div>` : A}
       <div class=${`entity-list ${section.entities.length > 6 ? "overflowing" : ""}`} role="region" aria-label=${`${section.name} entities`} tabindex=${section.entities.length > 6 ? "0" : "-1"}><div class="entities">${section.entities.map((member) => {

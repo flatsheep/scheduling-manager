@@ -23,7 +23,7 @@ No extra fields. Result:
 {
   "model": {"revision": 12, "away": false, "entity_settings": {}, "schedules": []},
   "timezone": "Europe/London",
-  "card_version": "2.2.3",
+  "card_version": "2.2.4",
   "editable": true,
   "status": {},
   "storage_error": null
@@ -257,13 +257,18 @@ Since backend 1.9.2, explicit Enable/Disable skips already-correct climate targe
 
 Global Away affects only sections with `away_enabled: true`. Entry queues only needed climate setback changes; included normal endpoints are suspended without repeating setbacks. Exit resumes only active participating schedules in saved order, skipping already-correct climate targets. Inactive/disabled schedules are not commanded. The card's Away API acknowledges after durable commit and delivers pending work asynchronously under the serialized lock; `applying` indicates authorized pending work still being delivered. Errors remain in runtime status. Success returns canonical state with a new revision. Repeating the flag is idempotent. Save/Cancel cannot undo the toggle; stale Saves conflict. Storage failure before commit leaves the flag unchanged.
 
-## `scheduling_manager/set_activation` (administrator)
+## `scheduling_manager/set_activation`
 
 Fields: `section_id` (UUID), `expected_revision` (current model revision), `active`
 (boolean), and `minutes` (required to start when the saved mode is `"prompt"`;
 omit for a fixed duration). Durations must be integers from 15 to 360, in 15-minute
 steps. Schedule Save accepts optional `activate_now` as one of those integers or
 `"prompt"`; omit the field to disable the feature.
+
+Administrators can configure the feature. Other users can start or stop a manual
+run only if they have Home Assistant read and control permission for every entity
+in the schedule. WebSocket state replies include `activation_allowed`, a list of
+visible schedule IDs the caller is permitted to control through this command.
 
 Mutation replies, get and subscribe include `activation_until`, a map of visible
 schedule IDs to UTC deadlines. Manual activity is separate from `active_schedules`

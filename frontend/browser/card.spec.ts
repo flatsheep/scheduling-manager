@@ -73,6 +73,24 @@ test('Activate Now countdown ticks without a server update and centres the label
   await expect(button.locator('ha-icon')).toHaveAttribute('icon','mdi:lightning-bolt');
   await expectCentred('ha-icon');
 });
+test('a regular user can use an allowed boost but cannot configure or disable schedules',async({page})=>{
+  await page.evaluate(()=>{
+    const {mock}=window as any;
+    mock.saved.editable=false;
+    const [allowed,restricted]=mock.saved.model.schedules;
+    allowed.activate_now=restricted.activate_now=60;
+    mock.saved.activation_allowed=[allowed.id];
+    mock.notify();
+  });
+  await expect(page.getByRole('button',{name:'Edit Schedule 1',exact:true})).toBeDisabled();
+  await expect(page.getByRole('button',{name:'Disable Schedule 1',exact:true})).toBeDisabled();
+  await expect(page.getByRole('button',{name:'Activate Now: Schedule 2',exact:true})).toBeDisabled();
+  const boost=page.getByRole('button',{name:'Activate Now: Schedule 1',exact:true});
+  await boost.click();
+  await expect(boost).toHaveAttribute('aria-pressed','true');
+  await boost.click();
+  await expect(boost).toHaveAttribute('aria-pressed','false');
+});
 test('Activate Now prompts on demand and refuses a schedule that is already active',async({page})=>{
   await page.evaluate(()=>{const mock=(window as any).mock;mock.saved.model.schedules[0].activate_now='prompt';mock.notify();});
   const lightning=page.getByRole('button',{name:'Activate Now: Schedule 1',exact:true});

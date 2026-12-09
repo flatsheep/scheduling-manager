@@ -32,7 +32,7 @@ Manual device adjustments stay in place until the next relevant transition.
   for participating schedules, indefinitely or until a chosen time.
 - **HA automation controls**, collapsible categories and area/floor/activity filters.
 
-**Integration and card: 2.2.3 · Home Assistant 2026.7+**
+**Integration and card: 2.2.4 · Home Assistant 2026.7+**
 See [test results](TEST_RESULTS.md) for verified HA versions and the current validation scope.
 
 **Upgrading from 1.x?** Version 2.0 completes the integration's rename. Follow the
@@ -122,7 +122,7 @@ there is no need to remove or re-add the integration.
 <details>
 <summary>Manual installation, YAML cards and older installations</summary>
 
-1. Download [scheduling-manager-2.2.3.zip](https://github.com/flatsheep/scheduling-manager/releases/download/v2.2.3/scheduling-manager-2.2.3.zip)
+1. Download [scheduling-manager-2.2.4.zip](https://github.com/flatsheep/scheduling-manager/releases/download/v2.2.4/scheduling-manager-2.2.4.zip)
    from the release.
 2. Extract `custom_components/scheduling_manager/` into your HA
    configuration's `custom_components/` directory. Create that directory if needed.
@@ -312,6 +312,10 @@ During a manual run, the button turns green and shows the time remaining, such a
 `30m`, `1h`, or `1h30m`. Click it again to apply the Stop settings early; otherwise
 they apply when the timer expires. The lightning bolt returns when the run ends.
 A scheduled start or stop takes over immediately and clears the manual run.
+
+Starting with v2.2.4, regular users can use the boost button if they have permission
+to control every device in the schedule. Changing a schedule, including turning **Manual Activation**
+on or off in the editor, and using **Enable** or **Disable** require an administrator.
 
 | Configure a fixed duration | See the time remaining |
 | --- | --- |

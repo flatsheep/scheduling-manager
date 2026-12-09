@@ -1,4 +1,4 @@
-"""Authenticated API. Administrators mutate, entity-authorized users view."""
+"""Authenticated API for configuration and permission-checked manual activation."""
 
 from collections.abc import Awaitable, Callable
 from copy import deepcopy
@@ -7,10 +7,11 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant.auth.models import User
-from homeassistant.auth.permissions.const import POLICY_READ
+from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components import websocket_api
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import DOMAIN, SIGNAL
@@ -69,8 +70,31 @@ def visible(manager: Manager, user: User) -> dict[str, Any]:
     return result
 
 
+def _can_control(user: User, entity_id: str) -> bool:
+    return user.permissions.check_entity(entity_id, POLICY_READ) and user.permissions.check_entity(
+        entity_id, POLICY_CONTROL
+    )
+
+
 def _card_payload(manager: Manager, user: User) -> dict[str, Any]:
-    return {**visible(manager, user), "card_version": CARD_VERSION}
+    result = visible(manager, user)
+    model = manager.model
+    visible_ids = {section["id"] for section in result["model"]["schedules"]}
+    result["card_version"] = CARD_VERSION
+    result["activation_allowed"] = [
+        section["id"]
+        for section in model["schedules"]
+        if section["id"] in visible_ids
+        and "activate_now" in section
+        and (
+            user.is_admin
+            or all(
+                _can_control(user, model["entity_settings"][member["entity_key"]]["entity_id"])
+                for member in section["entities"]
+            )
+        )
+    ]
+    return result
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/get"})
@@ -122,9 +146,11 @@ async def mutation(
     connection: ActiveConnection,
     msg: dict[str, Any],
     action: Callable[[Manager], Awaitable[Any]],
+    *,
+    require_admin: bool = True,
 ) -> None:
     """Authorize, validate and report a single atomic model operation."""
-    if not connection.user.is_admin:
+    if require_admin and not connection.user.is_admin:
         connection.send_error(msg["id"], "unauthorized", "Administrator required")
         return
     manager = get_manager(hass)
@@ -133,6 +159,8 @@ async def mutation(
         return
     try:
         await action(manager)
+    except Unauthorized:
+        connection.send_error(msg["id"], "unauthorized", "You do not have permission to control this schedule")
     except Invalid as err:
         code = {"revision": "conflict", "schedule_active": "schedule_active"}.get(err.path, "validation")
         connection.send_error(msg["id"], code, str(err))
@@ -245,13 +273,21 @@ async def enable_band(hass: HomeAssistant, connection: ActiveConnection, msg: di
 @websocket_api.async_response
 async def activation(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Toggle a time-limited manual run through the serialized manager."""
+    user = connection.user
+    authorization = {} if user.is_admin else {"can_control": lambda entity_id: _can_control(user, entity_id)}
     await mutation(
         hass,
         connection,
         msg,
         lambda manager: manager.set_activation(
-            msg["expected_revision"], msg["section_id"], msg["active"], msg.get("minutes"), defer_dispatch=True
+            msg["expected_revision"],
+            msg["section_id"],
+            msg["active"],
+            msg.get("minutes"),
+            defer_dispatch=True,
+            **authorization,
         ),
+        require_admin=False,
     )
 
 

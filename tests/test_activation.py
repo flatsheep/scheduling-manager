@@ -1,11 +1,16 @@
 """Manual runs use the same durable transition journal as calendar runs."""
 from copy import deepcopy
+from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
+
+from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 
 import test_backend
 from test_backend import fixture, NOW, uid
 
 from custom_components.scheduling_manager.validation import Invalid
+from custom_components.scheduling_manager import websocket_api as api
 
 
 class ActivationTests(unittest.IsolatedAsyncioTestCase):
@@ -39,6 +44,57 @@ class ActivationTests(unittest.IsolatedAsyncioTestCase):
 
     def temperatures(self):
         return [call['temperature'] for call in self.calls]
+
+    async def test_non_admin_activation_requires_control_of_all_members_and_does_not_allow_edits(self):
+        await self.setup_schedule()
+        permissions = {'climate.kitchen': {POLICY_READ, POLICY_CONTROL}, 'switch.test': {POLICY_READ}}
+        user = SimpleNamespace(is_admin=False, permissions=SimpleNamespace(
+            check_entity=lambda eid, policy: policy in permissions.get(eid, set()),
+        ))
+        connection = SimpleNamespace(user=user, send_error=Mock(), send_result=Mock())
+        revision = self.manager.model['revision']
+        msg = {'id': 1, 'section_id': self.sid, 'expected_revision': revision, 'active': True}
+
+        with patch.object(api, 'get_manager', return_value=self.manager):
+            # A hidden member must still be checked against the original schedule.
+            for allowed in ({POLICY_READ}, set()):
+                permissions['switch.test'] = allowed
+                await api.get.__wrapped__(self.hass, connection, {'id': 2})
+                payload = connection.send_result.call_args.args[1]
+                self.assertEqual(payload['activation_allowed'], [])
+                self.assertFalse(payload['editable'])
+                await api.activation.__wrapped__(self.hass, connection, msg)
+                self.assertEqual(connection.send_error.call_args.args[1], 'unauthorized')
+                self.assertFalse(self.manager.public()['activation_until'])
+                self.assertEqual(self.states, [])
+                self.assertEqual(self.temperatures(), [])
+
+            permissions['switch.test'] = {POLICY_READ, POLICY_CONTROL}
+            await api.activation.__wrapped__(self.hass, connection, msg)
+            await self.hass.async_block_till_done()
+            payload = connection.send_result.call_args.args[1]
+            self.assertEqual(payload['activation_allowed'], [self.sid])
+            self.assertFalse(payload['editable'])
+            self.assertIn(self.sid, payload['activation_until'])
+            self.assertEqual(self.states, ['turn_on'])
+
+            permissions['switch.test'] = {POLICY_READ}
+            await api.activation.__wrapped__(self.hass, connection, {**msg, 'active': False})
+            self.assertEqual(connection.send_error.call_args.args[1], 'unauthorized')
+            self.assertIn(self.sid, self.manager.public()['activation_until'])
+            permissions['switch.test'].add(POLICY_CONTROL)
+            await api.activation.__wrapped__(self.hass, connection, {**msg, 'active': False})
+            await self.hass.async_block_till_done()
+            self.assertEqual(self.states, ['turn_on', 'turn_off'])
+            self.assertEqual(self.temperatures(), [21, 13])
+            self.assertFalse(self.manager.public()['activation_until'])
+
+            await api.save.__wrapped__(self.hass, connection, {**msg, 'operation': 'delete'})
+            self.assertEqual(connection.send_error.call_args.args[1], 'unauthorized')
+            await api.section_enabled.__wrapped__(self.hass, connection, {**msg, 'enabled': False})
+            self.assertEqual(connection.send_error.call_args.args[1], 'unauthorized')
+            self.assertTrue(self.manager.model['schedules'][0]['enabled'])
+            self.assertEqual(self.manager.model['revision'], revision)
 
     async def test_fixed_run_survives_restart_and_expires_without_replaying_start(self):
         await self.setup_schedule()
