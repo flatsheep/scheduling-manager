@@ -25,6 +25,7 @@ from custom_components.scheduling_manager import async_setup_entry, async_unload
 from custom_components.scheduling_manager import websocket_api as api
 from custom_components.scheduling_manager.const import DOMAIN
 from custom_components.scheduling_manager.diagnostics import async_get_config_entry_diagnostics
+from custom_components.scheduling_manager.frontend import CARD_VERSION
 from custom_components.scheduling_manager.runtime import get_manager
 from custom_components.scheduling_manager.scheduler import Manager
 from custom_components.scheduling_manager.switch import AwaySwitch
@@ -177,6 +178,7 @@ class StandardsTests(unittest.IsolatedAsyncioTestCase):
         config_entry = await self.load()
         await api.get.__wrapped__(self.hass, connection, {"id": 4})
         self.assertTrue(connection.send_result.call_args.args[1]["editable"])
+        self.assertEqual(connection.send_result.call_args.args[1]["card_version"], CARD_VERSION)
         with patch.object(config_entry.runtime_data, "capabilities", return_value={"climate.test": {"entity_id": "climate.test"}}):
             await api.capabilities.__wrapped__(self.hass, connection, {"id": 5})
         self.assertEqual(connection.send_result.call_args.args[1], [{"entity_id": "climate.test"}])

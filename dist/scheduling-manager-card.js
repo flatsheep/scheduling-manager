@@ -1398,6 +1398,17 @@ var SchedulingManagerCard = class extends i4 {
     const clock = localClock(this.saved?.timezone ?? "UTC");
     if (clock.day !== this.clock.day || clock.minute !== this.clock.minute || clock.weekday !== this.clock.weekday) this.clock = clock;
   }
+  get reloadBlocked() {
+    return !!(this.draft || this.busy || this.popup || this.confirmation);
+  }
+  reloadDashboard() {
+    if (!this.reloadBlocked) window.location.reload();
+  }
+  cardUpdateNotice() {
+    const available = this.saved?.card_version;
+    if (!available || available === "2.2.3") return A;
+    return b2`<div class="card-update"><p role="status">Reload the dashboard to use Visual Scheduler ${available}.${this.draft ? " Save or cancel your schedule edits first." : this.reloadBlocked ? " Finish the current action first." : ""}</p><button type="button" ?disabled=${this.reloadBlocked} @click=${this.reloadDashboard}>Reload dashboard</button></div>`;
+  }
   hidePeek() {
     clearTimeout(this.peekTimer);
     this.peekTimer = void 0;
@@ -2293,6 +2304,7 @@ var SchedulingManagerCard = class extends i4 {
       if (await this.discard()) this.popup = { kind: "name", value: "" };
     }}>＋ Schedule</button><div class="away-control"><button class=${this.saved.model.away ? "selected" : "away"} aria-pressed=${this.saved.model.away} ?disabled=${!this.saved.editable || this.busy} title=${this.saved.model.away ? returnLabel ? `Away until ${returnLabel}` : "Away until you turn it off" : "Set Away mode"} @click=${this.openAway}>Away</button>${returnLabel ? b2`<span class="away-return">Until ${returnLabel}</span>` : A}</div></header>
       ${this.connectionMessage ? b2`<p role="status">${this.connectionMessage}</p>` : A}
+      ${this.cardUpdateNotice()}
       ${this.error && !this.popup ? b2`<p class="error" role="alert">${this.error}</p>` : A}
       ${this.saved.storage_error ? b2`<p class="error" role="alert">Storage: ${this.saved.storage_error}</p>` : A}
       ${this.saved.applying ? b2`<p class="device-progress" role="status">Updating devices…</p>` : A}
@@ -2334,6 +2346,7 @@ var SchedulingManagerCard = class extends i4 {
     header{background:var(--app-header-background-color,var(--primary-color,#03a9f4));color:var(--primary-text-color,#222);display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:14px 12px 6px}.header-heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap}h2{font-size:22px;font-weight:500;margin:0}.header-space{flex:1}header button{font-size:12px;min-height:36px;padding:5px 9px;border-radius:5px}h3{margin-top:0}
     button,input{font:inherit}button{cursor:pointer;border:1px solid var(--divider-color,#666);border-radius:7px;min-height:44px;padding:6px 12px;background:var(--secondary-background-color,#eee);color:var(--primary-text-color,#222)}button:disabled{cursor:default;opacity:.6}button:focus-visible,input:focus-visible{outline:3px solid var(--primary-color,#009edc);outline-offset:2px}
     .selected,.add,.enable{background:var(--green);color:white}.away,.disable,.days button:not(.selected){background:var(--disabled-text-color,#777);color:white}.remove{background:var(--red);color:white}.save{border:2px solid var(--green)}
+    .card-update{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 12px;background:var(--secondary-background-color,#eee);border-bottom:1px solid var(--divider-color,#666)}.card-update p{margin:0;font-size:14px}
     .days button.enable{background:var(--green);color:white}
     .days .disabled-day,.view-days .view-day.disabled-day{background:#000;color:#fff;position:relative}.disabled-day::after{content:'×';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#ff3030;font-size:38px;font-weight:300;line-height:1;pointer-events:none}
     .sub-disabled-until{font-size:12px;color:var(--secondary-text-color,#666);margin:4px 0 8px}

@@ -14,6 +14,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import DOMAIN, SIGNAL
+from .frontend import CARD_VERSION
 from .presentation import entity_locations
 from .runtime import get_manager
 from .scheduler import Manager
@@ -68,6 +69,10 @@ def visible(manager: Manager, user: User) -> dict[str, Any]:
     return result
 
 
+def _card_payload(manager: Manager, user: User) -> dict[str, Any]:
+    return {**visible(manager, user), "card_version": CARD_VERSION}
+
+
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/get"})
 @websocket_api.async_response
 async def get(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
@@ -76,7 +81,7 @@ async def get(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, 
     if manager is None:
         connection.send_error(msg["id"], "not_loaded", "Set up Visual Scheduler first")
         return
-    connection.send_result(msg["id"], visible(manager, connection.user))
+    connection.send_result(msg["id"], _card_payload(manager, connection.user))
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/capabilities"})
@@ -105,7 +110,7 @@ def subscribe(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, 
     @callback
     def updated() -> None:
         if manager := get_manager(hass):
-            connection.send_event(msg["id"], visible(manager, connection.user))
+            connection.send_event(msg["id"], _card_payload(manager, connection.user))
 
     connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL, updated)
     connection.send_result(msg["id"])
@@ -134,7 +139,7 @@ async def mutation(
     except Exception as err:
         connection.send_error(msg["id"], "operation_failed", str(err))
     else:
-        connection.send_result(msg["id"], visible(manager, connection.user))
+        connection.send_result(msg["id"], _card_payload(manager, connection.user))
 
 
 @websocket_api.websocket_command(

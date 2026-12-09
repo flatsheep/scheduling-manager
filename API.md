@@ -23,6 +23,7 @@ No extra fields. Result:
 {
   "model": {"revision": 12, "away": false, "entity_settings": {}, "schedules": []},
   "timezone": "Europe/London",
+  "card_version": "2.2.3",
   "editable": true,
   "status": {},
   "storage_error": null
@@ -30,12 +31,17 @@ No extra fields. Result:
 ```
 Schedule/entity shape is described below. `editable` reflects administrator status. Entity settings, memberships, sections without visible members and status are filtered using the user's entity read permissions. The global revision is unchanged by filtering.
 
+WebSocket state payloads include `card_version`, the version served by the backend.
+The dashboard uses it to detect when an already-open page needs a reload. Older
+servers may omit it; it is not persisted and does not affect the model revision.
+
 Since integration 1.6.0, results also include `solar_times`: eight HA-local ISO calendar date keys (today through today+7), each mapping `sunrise`, `sunset`, `dawn`, `dusk`, `noon`, `midnight` to an integer local minute or null if that event does not occur. This is computed display data, not part of the persisted model or revision. Location/elevation/timezone changes invalidate calculation caches; ordinary scheduler notifications refresh the table at least daily.
 
 ## `scheduling_manager.get_schedule` (read-only HA action)
 
 No fields; requires response data. Returns the same public schedule document as
 `scheduling_manager/get`, including timezone and eight days of resolved solar times.
+The action omits the WebSocket `card_version` field.
 Signed-in callers receive the same entity-read permission filtering as WebSocket
 readers; HA-internal callers can read the complete document. `editable` is always
 false. The handler resolves the currently loaded manager on each call and fails

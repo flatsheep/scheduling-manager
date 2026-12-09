@@ -11,6 +11,8 @@ import {awayUntilLabel,localDateTime} from './away';
 import {bandDisabled} from './bands';
 import {setbackFor} from './setbacks';
 
+declare const __SCHEDULING_MANAGER_CARD_VERSION__:string;
+
 type Popup = {kind: 'name'; value: string} | {kind:'entities'; query: string; selected?: string; target?: number; setback?: number;shared?:boolean; start?:EntityState;end?:EntityState} |
   {kind:'temperature'; key: string; target: boolean; value: number;shared?:boolean} | {kind:'state';key:string;start:boolean;value:EntityState} | {kind:'sub-disable';sub:Sub;disabled:boolean;disableMode:'permanent'|'until';until?:string} | {kind:'band'; band?: Band; start: string; end: string; start_dynamic?:DynamicTime;end_dynamic?:DynamicTime; disabled?:boolean;disableMode?:'permanent'|'until';until?:string;one_off?:boolean; reason: string} | {kind:'subs'} |
   {kind:'category';choice:string;name:string}|{kind:'filters';filters:ScheduleFilters}|{kind:'preview-subs';sectionId:string}|{kind:'away';mode:'now'|'until';until:string}|
@@ -157,6 +159,13 @@ export class SchedulingManagerCard extends LitElement {
     catch(e){this.fail(e);return false;}
   }
   private updateClock() {const clock=localClock(this.saved?.timezone ?? 'UTC');if(clock.day!==this.clock.day||clock.minute!==this.clock.minute||clock.weekday!==this.clock.weekday)this.clock=clock;}
+  private get reloadBlocked() {return !!(this.draft||this.busy||this.popup||this.confirmation);}
+  private reloadDashboard() {if(!this.reloadBlocked)window.location.reload();}
+  private cardUpdateNotice() {
+    const available=this.saved?.card_version;
+    if(!available||available===__SCHEDULING_MANAGER_CARD_VERSION__)return nothing;
+    return html`<div class="card-update"><p role="status">Reload the dashboard to use Visual Scheduler ${available}.${this.draft?' Save or cancel your schedule edits first.':this.reloadBlocked?' Finish the current action first.':''}</p><button type="button" ?disabled=${this.reloadBlocked} @click=${this.reloadDashboard}>Reload dashboard</button></div>`;
+  }
   private hidePeek(){clearTimeout(this.peekTimer);this.peekTimer=undefined;this.peek=undefined;}
   private resetPeekTimer(){clearTimeout(this.peekTimer);this.peekTimer=setTimeout(()=>this.hidePeek(),10000);}
   private openPreviewChooser(section:Section){if(this.popup?.kind==='preview-subs'&&this.popup.sectionId===section.id){this.closePreviewChooser();return;}clearTimeout(this.peekTimer);this.peekTimer=undefined;this.popup={kind:'preview-subs',sectionId:section.id};}
@@ -642,6 +651,7 @@ export class SchedulingManagerCard extends LitElement {
     const returnLabel=this.saved.model.away_until?awayUntilLabel(this.saved.model.away_until,this.saved.timezone):'';
     return html`<ha-card><header><div class="header-heading">${title?html`<h2>${title}</h2>`:nothing}<div class="day-box">${this.clock.weekday}</div></div><span class="header-space" aria-hidden="true"></span><div class="category-controls"><button aria-label=${`${showAll?'Show':'Hide'} all categories`} ?disabled=${!groups.length} @click=${()=>this.setAllCategories(groups,!showAll)}>${showAll?'Show all':'Hide all'}</button></div><div class=${`filter-controls ${filtered?'filtered':''}`}>${filtered?html`<button class="remove clear-filter" aria-label="Clear schedule filters" @click=${()=>{this.filters=allFilters();}}>✕</button>`:nothing}<button class=${filtered?'selected':''} aria-label="Filter schedules" aria-pressed=${filtered} @click=${()=>{this.popup={kind:'filters',filters:Object.fromEntries(Object.entries(options).map(([key,values])=>[key,[...(filters[key as keyof ScheduleFilters]??values.map(value=>value.value))]])) as unknown as ScheduleFilters};}}>☷ Filter</button></div><button ?disabled=${!this.saved.editable||this.busy} @click=${async()=>{if(await this.discard())this.popup={kind:'name',value:''};}}>＋ Schedule</button><div class="away-control"><button class=${this.saved.model.away?'selected':'away'} aria-pressed=${this.saved.model.away} ?disabled=${!this.saved.editable||this.busy} title=${this.saved.model.away?returnLabel?`Away until ${returnLabel}`:'Away until you turn it off':'Set Away mode'} @click=${this.openAway}>Away</button>${returnLabel?html`<span class="away-return">Until ${returnLabel}</span>`:nothing}</div></header>
       ${this.connectionMessage?html`<p role="status">${this.connectionMessage}</p>`:nothing}
+      ${this.cardUpdateNotice()}
       ${this.error&&!this.popup?html`<p class="error" role="alert">${this.error}</p>`:nothing}
       ${this.saved.storage_error?html`<p class="error" role="alert">Storage: ${this.saved.storage_error}</p>`:nothing}
       ${this.saved.applying?html`<p class="device-progress" role="status">Updating devices…</p>`:nothing}
@@ -665,6 +675,7 @@ export class SchedulingManagerCard extends LitElement {
     header{background:var(--app-header-background-color,var(--primary-color,#03a9f4));color:var(--primary-text-color,#222);display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:14px 12px 6px}.header-heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap}h2{font-size:22px;font-weight:500;margin:0}.header-space{flex:1}header button{font-size:12px;min-height:36px;padding:5px 9px;border-radius:5px}h3{margin-top:0}
     button,input{font:inherit}button{cursor:pointer;border:1px solid var(--divider-color,#666);border-radius:7px;min-height:44px;padding:6px 12px;background:var(--secondary-background-color,#eee);color:var(--primary-text-color,#222)}button:disabled{cursor:default;opacity:.6}button:focus-visible,input:focus-visible{outline:3px solid var(--primary-color,#009edc);outline-offset:2px}
     .selected,.add,.enable{background:var(--green);color:white}.away,.disable,.days button:not(.selected){background:var(--disabled-text-color,#777);color:white}.remove{background:var(--red);color:white}.save{border:2px solid var(--green)}
+    .card-update{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 12px;background:var(--secondary-background-color,#eee);border-bottom:1px solid var(--divider-color,#666)}.card-update p{margin:0;font-size:14px}
     .days button.enable{background:var(--green);color:white}
     .days .disabled-day,.view-days .view-day.disabled-day{background:#000;color:#fff;position:relative}.disabled-day::after{content:'×';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#ff3030;font-size:38px;font-weight:300;line-height:1;pointer-events:none}
     .sub-disabled-until{font-size:12px;color:var(--secondary-text-color,#666);margin:4px 0 8px}

@@ -32,7 +32,7 @@ Manual device adjustments stay in place until the next relevant transition.
   for participating schedules, indefinitely or until a chosen time.
 - **HA automation controls**, collapsible categories and area/floor/activity filters.
 
-**Integration and card: 2.2.2 · Home Assistant 2026.7+**
+**Integration and card: 2.2.3 · Home Assistant 2026.7+**
 See [test results](TEST_RESULTS.md) for verified HA versions and the current validation scope.
 
 **Upgrading from 1.x?** Version 2.0 completes the integration's rename. Follow the
@@ -92,6 +92,13 @@ For updates, use **Settings → Updates** or the installed project in Marketplac
 older HA versions use HACS. Install the update, follow the restart notice, then
 refresh the dashboard. Your saved schedules and existing dashboard cards are
 retained. Existing integration entries and dashboard views keep their saved titles.
+
+**Already have the dashboard open?** Starting with v2.2.3, an open scheduler card
+checks for a different card version when it reconnects to Home Assistant. If it
+shows **Reload dashboard**, save or cancel any schedule edits first, then use the
+button to load the updated card. When upgrading from v2.2.2 or earlier, refresh
+the dashboard once after restarting so it can pick up the new version check.
+
 If an existing card still shows **Scheduling Manager** as its heading, open
 **Edit dashboard → Edit view**, change the view title to **Visual Scheduler**,
 and save. No restart is needed for a dashboard title change.
@@ -115,7 +122,7 @@ there is no need to remove or re-add the integration.
 <details>
 <summary>Manual installation, YAML cards and older installations</summary>
 
-1. Download [scheduling-manager-2.2.2.zip](https://github.com/flatsheep/scheduling-manager/releases/download/v2.2.2/scheduling-manager-2.2.2.zip)
+1. Download [scheduling-manager-2.2.3.zip](https://github.com/flatsheep/scheduling-manager/releases/download/v2.2.3/scheduling-manager-2.2.3.zip)
    from the release.
 2. Extract `custom_components/scheduling_manager/` into your HA
    configuration's `custom_components/` directory. Create that directory if needed.
