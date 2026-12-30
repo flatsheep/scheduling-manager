@@ -1,7 +1,7 @@
 # One-off time bands
 
-Choose **One-off** in the Add time band popup. The checkbox starts unchecked;
-the text beneath it reads **Will be removed once complete**. Apply changes the
+Choose **One-off** under **Recurrence** in the Add time band popup. The default
+is **Recurring**. Apply changes the
 draft; Save activates scheduling. Timeline creation gestures continue to create
 ordinary recurring bands. A band's type cannot subsequently be changed.
 
@@ -15,9 +15,18 @@ ordinary recurring bands. A band's type cannot subsequently be changed.
   against that original day; if Stop has passed, only final Stop is delivered.
 - A disabled schedule/sub-schedule or applicable Away skips an unstarted
   occurrence. Re-enabling midway through it does not start a partial cycle.
-- If HA returns during the interval, it recovers Start and keeps the original
+- For a new **Strict** one-off saved mid-window, only devices that win control
+  join the cycle. For example, a device held by a boost is excluded from both
+  Start and Stop. If no device qualifies, the cycle expires at Stop without
+  commands. Changing a selected cycle's times does not rerun Start or add members.
+- With Recovery Enabled, if HA returns during the interval, it recovers Start and keeps the original
   Stop deadline. If the entire interval was missed, only final Stop intent is
   delivered; it does not replay a brief Start/Stop cycle or defer another week.
+- With Recovery Disabled, a completely missed Start consumes that cycle without
+  Start or Stop. The band is marked **Skipped**, inactive and removed at the
+  original Stop (immediately if overdue). Changing Recovery later cannot revive
+  it. A Start previously journalled for delivery still requires Stop cleanup,
+  even when the device was unavailable or the Start call failed.
 - Selecting an occurrence durably captures its instants, entity membership and
   action values. Start/Stop times remain editable in the popup and timeline.
   Saving edits keeps the same cycle without replaying Start; Stop moves to the

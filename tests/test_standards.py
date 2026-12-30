@@ -167,6 +167,57 @@ class StandardsTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(secret, json.dumps(data))
         self.assertEqual(data["capabilities"], {"cached_entities": 1})
         self.assertEqual(manager.snapshot, before)
+        self.assertNotIn(section['id'], json.dumps(data))
+        self.assertNotIn(before['runtime']['cursor'], json.dumps(data))
+
+    async def test_normal_late_failure_unwinds_platforms_before_recovery(self):
+        await async_setup_component(self.hass, 'climate', {})
+        config_entry = entry()
+        seen = []
+
+        def fail(hass):
+            seen.append(get_manager(hass))
+            raise RuntimeError('late failure')
+
+        with patch('custom_components.scheduling_manager.register_card', side_effect=fail):
+            await self.hass.config_entries.async_add(config_entry)
+            await self.hass.async_block_till_done()
+        self.assertEqual(seen, [None])
+        self.assertFalse(hasattr(config_entry, 'runtime_data'))
+        # HA may publish an unavailable registry placeholder after unloading.
+        if placeholder := self.hass.states.get('switch.scheduling_manager_away'):
+            self.assertEqual(placeholder.state, 'unavailable')
+            self.assertTrue(placeholder.attributes['restored'])
+        self.assertTrue(await self.hass.config_entries.async_reload(config_entry.entry_id))
+        await self.hass.async_block_till_done()
+        self.assertIs(get_manager(self.hass), config_entry.runtime_data)
+        self.assertEqual(self.hass.states.get('switch.scheduling_manager_away').state, 'off')
+
+    async def test_twenty_distinct_subscribers_have_isolated_views(self):
+        manager = (await self.load()).runtime_data
+        for i in range(2):
+            section, settings = fixture()
+            eid = f'climate.private_{i}'
+            next(iter(settings.values()))['entity_id'] = eid
+            self.hass.states.async_set(eid, 'heat', {'supported_features': 1, 'temperature': 17})
+            await manager.save_section(i, 'upsert', section['id'], section, settings)
+        await self.hass.async_block_till_done()
+        for index in range(20):
+            def check(entity_id, policy, n=index):
+                return entity_id == f'climate.private_{n % 2}'
+            user = SimpleNamespace(is_admin=False, permissions=SimpleNamespace(check_entity=check))
+            connection = SimpleNamespace(user=user, subscriptions={}, send_result=Mock(), send_event=Mock())
+            self.connections.append(connection)
+            api.subscribe(self.hass, connection, {'id': index})
+        with patch.object(manager, 'public', wraps=manager.public) as public:
+            manager._notify()
+            await self.hass.async_block_till_done()
+            self.assertEqual(public.call_count, 1)
+        for index, connection in enumerate(self.connections):
+            self.assertEqual(connection.send_event.call_count, 2)
+            payload = json.dumps(connection.send_event.call_args.args[1])
+            self.assertIn(f'climate.private_{index % 2}', payload)
+            self.assertNotIn(f'climate.private_{1 - index % 2}', payload)
 
     async def test_websocket_unloaded_and_authorized_reads(self):
         connection = await self.connection()

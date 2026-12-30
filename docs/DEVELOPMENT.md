@@ -19,12 +19,25 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-The build checks version agreement and copies the bundle to `dist/` and the
-integration's `www/` folder, together with license notices. The loader waits for
-HA frontend bootstrap. Only `custom:scheduling-manager-card` is registered.
-No runtime CDN is required.
+The build copies the bundle to `dist/` and the integration's `www/` folder,
+together with license notices. The loader waits for HA frontend bootstrap.
+Only `custom:scheduling-manager-card` is registered. No runtime CDN is required.
+
+For a changed dashboard build, bump the frontend package and lockfile version
+so already-open tabs can detect the update. Build and ship the generated
+`card_build.py`, loader and card together. The loader imports a URL containing
+the card hash; HA registers a URL containing the loader hash. Both URLs therefore
+change even for a rebuild with different bytes at the same package version.
+Restart HA to load changed Python registration metadata. Check the dashboard HTML
+for a single scheduler import and follow that exact URL to verify both hashes.
+Do not patch only the inner import or add a second Lovelace resource.
 
 Browser tests use a loopback-only mocked dashboard, not a live HA installation.
+For native picker changes also check a cold isolated HA dashboard with fictional
+registry entries. Include a device area and a different explicit entity area.
+Derive both filters from eligible capabilities before applying the intersection;
+never pass an empty allowlist to HA. Test the area selector and entity picker
+independently, including the fallback when context providers are missing.
 Generated local screenshots go in ignored `artifacts/`. Maintainer-supplied
 documentation screenshots are kept separately in `docs/images/`.
 
@@ -41,6 +54,29 @@ docker run --rm --network none --tmpfs /work/artifacts \
 Three native swipe/drag cases use Chromium-only CDP and explicitly skip other
 engines. WebKit still exercises touch taps, editors, previews and tablet badge
 geometry. This is automated WebKit coverage, not physical-iPad certification.
+
+### Localisation
+
+`frontend/src/i18n.ts` resolves Auto from `hass.language`, formats messages and
+keeps presentation separate from schedule values. Use typed keys and named
+placeholders in `messages.ts`, `time-messages.ts` and `validation-messages.ts`.
+Each row has five required entries in `en, fr, de, es, nl` order. Interpolate the
+user's text as data; never look up a name as a translation key. Use the same
+key for a message across views and a separate key when grammatical context
+differs. Use `Intl.PluralRules` for counts. Native HA translations live under
+`custom_components/scheduling_manager/translations/` and mirror `strings.json`.
+
+The client stores only an explicit language code at
+`scheduling-manager:language:<HA user ID>` on the current origin. Auto removes
+that entry. Storage events update other tabs; a same-document event refreshes
+other card instances. No language field belongs in the schedule model or API.
+
+After `npm run build`, `npm test` checks frontend catalogues and
+`npx playwright test localization.spec.ts --workers=1` exercises each language
+at 320, 768 and 1440 px. The browser suite records review images in
+`artifacts/i18n-*.png` and checks dialog geometry. Native keys and placeholders
+are checked by `tests/test_localization.py`; `tests/test_lifecycle.py` exercises
+HA entity translation and retiming with a real isolated HA registry.
 
 ## Backend
 
@@ -73,6 +109,19 @@ Service-failure regressions separately cover empty exception messages and timed-
 one-off Stops remaining pending across restart until recovery.
 
 ## Packaging
+
+Use `python3 tools/package.py --local` for an unpublished `-dev.N` working
+tree. This is the only mode that allows a dirty checkout. `--check` checks a
+clean build without creating a ZIP. Ordinary packaging requires a clean,
+tracked tree and a stable numeric version. All modes verify manifest, package,
+lockfile, generated metadata and card/loader links. Add new runtime files to
+the explicit inclusion list. The local checkpoint is never a package input.
+
+For supplemental Linux image tests, `python tools/check_backend.py --fork`
+reuses imports in a single-threaded parent, then executes each normal selection
+in its own checked child. Use the standard fresh-interpreter `--coverage` gate
+for coverage and CI. For Playwright using a read-only `/work` bind, mount a
+temporary writable `/work/artifacts` for screenshots and use `--output=/tmp/results`.
 
 ```bash
 python3 tools/package.py

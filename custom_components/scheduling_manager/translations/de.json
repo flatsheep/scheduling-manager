@@ -1,0 +1,78 @@
+{
+  "config": {
+    "step": {"user": {
+      "title": "Visual Scheduler",
+      "description": "Richte eine gemeinsame lokale Zeitplanverwaltung ein. Vorhandene Zeitpläne der Version 1.x werden beim Bestätigen übernommen. Die Zeitpläne kannst du mit der zugehörigen Dashboard-Karte konfigurieren."
+    }},
+    "abort": {
+      "already_configured": "Es kann nur eine Zeitplanverwaltung eingerichtet werden.",
+      "multiple_legacy_entries": "Es gibt mehrere Einträge der Version 1.x. Bereinige die doppelten Einträge vor der Migration."
+    }
+  },
+  "entity": {
+    "switch": {
+      "away": {"name": "Abwesenheit", "state_attributes": {"away_until": {"name": "Abwesend bis"}}},
+      "disabled": {"name": "Deaktiviert", "state_attributes": {
+        "path": {"name": "Steuerpfad"}, "immutable_path": {"name": "Unveränderlicher Steuerpfad"},
+        "schedule_name": {"name": "Zeitplan"}, "sub_schedule_name": {"name": "Teilzeitplan"},
+        "disabled_until": {"name": "Deaktiviert bis"}, "own_disabled": {"name": "Direkt deaktiviert"},
+        "parent_disabled": {"name": "Durch übergeordneten Zeitplan deaktiviert"}, "suspended_by_away": {"name": "Bei Abwesenheit ausgesetzt"},
+        "kind": {"name": "Steuerungstyp", "state": {"schedule": "Zeitplan", "sub_schedule": "Teilzeitplan"}}
+      }},
+      "disabled_band": {
+        "name": "Zeitfenster von {start} bis {stop} deaktiviert",
+        "state_attributes": {
+          "path": {"name": "Steuerpfad"}, "immutable_path": {"name": "Unveränderlicher Steuerpfad"}, "legacy_paths": {"name": "Frühere Pfade"},
+          "schedule_name": {"name": "Zeitplan"}, "sub_schedule_name": {"name": "Teilzeitplan"},
+          "disabled_until": {"name": "Deaktiviert bis"}, "own_disabled": {"name": "Direkt deaktiviert"},
+          "parent_disabled": {"name": "Durch übergeordneten Zeitplan deaktiviert"}, "suspended_by_away": {"name": "Bei Abwesenheit ausgesetzt"},
+          "schedule_disabled": {"name": "Zeitplan deaktiviert"}, "sub_schedule_disabled": {"name": "Teilzeitplan deaktiviert"},
+          "kind": {"name": "Steuerungstyp", "state": {"band": "Zeitfenster"}},
+          "start": {"name": "Start", "state": {"sunrise": "Sonnenaufgang", "sunset": "Sonnenuntergang", "dawn": "Morgendämmerung", "dusk": "Abenddämmerung", "noon": "Sonnenhöchststand", "midnight": "Sonnentiefststand"}},
+          "stop": {"name": "Stopp", "state": {"sunrise": "Sonnenaufgang", "sunset": "Sonnenuntergang", "dawn": "Morgendämmerung", "dusk": "Abenddämmerung", "noon": "Sonnenhöchststand", "midnight": "Sonnentiefststand"}}
+        }
+      }
+    },
+    "binary_sensor": {"active": {"name": "Aktiv", "state_attributes": {
+      "name": {"name": "Zeitplan"}, "category": {"name": "Kategorie"}, "enabled": {"name": "Aktiviert"},
+      "away_enabled": {"name": "Abwesenheit berücksichtigen"}, "suspended_by_away": {"name": "Bei Abwesenheit ausgesetzt"},
+      "members": {"name": "Entitäten"}, "sub_schedules": {"name": "Teilzeitpläne"}, "next_transition": {"name": "Nächste Aktion"}
+    }}}
+  },
+  "services": {
+    "get_schedule": {
+      "name": "Zeitpläne abrufen",
+      "description": "Liest die aktuellen Zeitplandaten zur Planung aus, ohne Zeitpläne oder Sollwerte zu ändern."
+    },
+    "get_disabled": {
+      "name": "Deaktivierungsstatus abrufen",
+      "description": "Prüft, ob ein Zeitplan, Teilzeitplan oder Zeitfenster deaktiviert ist. Lass den Pfad leer, um die beschreibenden und die unveränderlichen UUID-Pfade abzurufen.",
+      "fields": {"path": {"name": "Steuerpfad", "description": "Der auszulesende schedule_manager-Pfad."}}
+    },
+    "set_disabled": {
+      "name": "Deaktivierungsstatus festlegen",
+      "description": "Deaktiviert oder aktiviert einen Zeitplan, Teilzeitplan oder ein Zeitfenster über den beschreibenden oder den unveränderlichen UUID-Pfad.",
+      "fields": {
+        "path": {"name": "Steuerpfad", "description": "Der zu ändernde schedule_manager-Pfad."},
+        "disabled": {"name": "Deaktiviert", "description": "Wahr deaktiviert dauerhaft. Falsch hebt eine zeitlich begrenzte Deaktivierung auf und aktiviert die Steuerung."}
+      }
+    }
+  },
+  "exceptions": {
+    "not_loaded": {"message": "Richte zuerst Visual Scheduler ein."},
+    "unsupported_version": {"message": "Visual Scheduler benötigt Home Assistant 2026.7 oder neuer."},
+    "invalid_storage": {"message": "Die gespeicherten Zeitpläne konnten nicht geladen werden: {error}. Die ursprüngliche Datei wurde beibehalten. Beachte den Reparaturhinweis für Visual Scheduler."},
+    "storage_unavailable": {"message": "Der Speicher von Visual Scheduler ist vorübergehend nicht verfügbar. Prüfe den freien Speicherplatz und die Dateiberechtigungen und versuche es erneut."},
+    "invalid_action": {"message": "Die Aktion von Visual Scheduler konnte nicht abgeschlossen werden: {error}."}
+  },
+  "issues": {
+    "migration_restart": {
+      "title": "Neustart zum Abschließen der Migration von Visual Scheduler erforderlich",
+      "description": "Deine Zeitpläne laufen unter Visual Scheduler. Starte Home Assistant erneut, um die übertragenen Entitäts- und Geräteregister zu speichern und den gestoppten Eintrag der Version 1.x samt altem Zeitplanspeicher sicher zu entfernen. Lösche keine der beiden Integrationen oder ihre Daten von Hand. Dieser Hinweis verschwindet nach dem Kontrollneustart automatisch."
+    },
+    "invalid_storage": {
+      "title": "Visual Scheduler kann die gespeicherten Zeitpläne nicht laden",
+      "description": "Die Zeitplandaten sind ungültig oder haben ein nicht unterstütztes Format: {error}. Die ursprüngliche Datei `.storage/scheduling_manager` wurde nicht ersetzt. Stelle eine funktionsfähige Sicherung von Home Assistant wieder her und lade die Integration neu. Lösche die ursprüngliche Datei nicht, um diesen Hinweis zu entfernen, da sonst die gespeicherten Zeitpläne verloren gehen. Der Hinweis verschwindet nach erfolgreicher Einrichtung."
+    }
+  }
+}

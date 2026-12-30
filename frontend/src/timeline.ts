@@ -4,6 +4,7 @@ import type {Band, SolarMinutes, Sub} from './types';
 import {bandError, clampEndpoint, snap, time} from './draft';
 import {resolvedBand} from './dynamic';
 import {bandDisabled} from './bands';
+import {english} from './i18n';
 
 type Endpoint='start_minute'|'end_minute';
 type Marker={key:string;band:Band;endpoint:Endpoint};
@@ -13,7 +14,8 @@ type Marker={key:string;band:Band;endpoint:Endpoint};
 const calendarClockPath='M15,13H16.5V15.82L18.94,17.23L18.19,18.53L15,16.69V13M19,8H5V19H9.67C9.24,18.09 9,17.07 9,16A7,7 0 0,1 16,9C17.07,9 18.09,9.24 19,9.67V8M5,21C3.89,21 3,20.1 3,19V5C3,3.89 3.89,3 5,3H6V1H8V3H16V1H18V3H19A2,2 0 0,1 21,5V11.1C22.24,12.36 23,14.09 23,16A7,7 0 0,1 16,23C14.09,23 12.36,22.24 11.1,21H5M16,11.15A4.85,4.85 0 0,0 11.15,16C11.15,18.68 13.32,20.85 16,20.85A4.85,4.85 0 0,0 20.85,16C20.85,13.32 18.68,11.15 16,11.15Z';
 
 export class SchedulingTimeline extends LitElement {
-  static properties = {sub: {attribute: false},solarMinutes:{attribute:false},previewSolarMinutes:{attribute:false}, previewSub:{attribute:false},previewDay:{type:String},edit: {type: Boolean}, minute: {type: Number}, showCurrentTime:{type:Boolean},canvasWidth: {state:true},activeMarker:{state:true}};
+  static properties = {t:{attribute:false},sub: {attribute: false},solarMinutes:{attribute:false},previewSolarMinutes:{attribute:false}, previewSub:{attribute:false},previewDay:{type:String},edit: {type: Boolean}, minute: {type: Number}, showCurrentTime:{type:Boolean},canvasWidth: {state:true},activeMarker:{state:true}};
+  t=english.t;
   sub: Sub = {id: '', days: [], bands: []};
   previewSub?:Sub;
   previewDay='';
@@ -48,7 +50,7 @@ export class SchedulingTimeline extends LitElement {
   `;
   private emit(name: string, detail: unknown) { this.dispatchEvent(new CustomEvent(name, {detail, bubbles: true, composed: true})); }
   private disabled(band:Band,sub:Sub=this.sub):boolean {const now=Date.now();return bandDisabled(sub,now)||bandDisabled(band,now);}
-  private oneOffBadge(center:number) {return svg`<g class="one-off-badge" transform=${`translate(${center} 16) scale(1.3)`} role="img" aria-label="One-off time band"><circle r="10"/><path class="one-off-icon" transform="scale(.5833333333) translate(-13 -12)" d=${calendarClockPath} aria-hidden="true"/></g>`;}
+  private oneOffBadge(center:number) {return svg`<g class="one-off-badge" transform=${`translate(${center} 16) scale(1.3)`} role="img" aria-label=${this.t('onceBand')}><circle r="10"/><path class="one-off-icon" transform="scale(.5833333333) translate(-13 -12)" d=${calendarClockPath} aria-hidden="true"/></g>`;}
   private position(event: MouseEvent): number {
     const canvas = this.shadowRoot!.querySelector('svg')!;
     const matrix = canvas.getScreenCTM();
@@ -158,12 +160,12 @@ export class SchedulingTimeline extends LitElement {
     markers.sort((a,b)=>Number(a.key===this.activeMarker)-Number(b.key===this.activeMarker));
     const selected=markers.find(marker=>marker.key===this.activeMarker);
     const unavailable=this.sub.bands.filter(band=>!resolvedBand(band,this.solarMinutes));
-    return html`<svg class=${`${this.edit?'editing ':''}${this.canvasWidth<760?'compact':''}`} viewBox=${`0 0 ${this.canvasWidth} 150`} aria-label="Daily schedule, 00:00 to end of day midnight" @dblclick=${this.doubleClick} @contextmenu=${(e:Event)=>e.preventDefault()} @pointerdown=${(e:PointerEvent)=>this.down(e)} @pointermove=${this.move} @pointerup=${this.up} @pointercancel=${this.cancel} @pointerleave=${()=>{if(!this.gesture?.band)this.cancel();}}>
+    return html`<svg class=${`${this.edit?'editing ':''}${this.canvasWidth<760?'compact':''}`} viewBox=${`0 0 ${this.canvasWidth} 150`} aria-label=${this.t('daily')} @dblclick=${this.doubleClick} @contextmenu=${(e:Event)=>e.preventDefault()} @pointerdown=${(e:PointerEvent)=>this.down(e)} @pointermove=${this.move} @pointerup=${this.up} @pointercancel=${this.cancel} @pointerleave=${()=>{if(!this.gesture?.band)this.cancel();}}>
       <line class="axis" x1="40" y1="108" x2=${this.canvasWidth-40} y2="108" stroke="currentColor" stroke-width="3"/>
       ${Array.from({length:25},(_,hour)=>svg`<line x1=${x(hour*60)} y1="100" x2=${x(hour*60)} y2="117" stroke="currentColor"/><text class=${`axis-label ${hour%2?'odd':''}`} x=${x(hour*60)} y="141" text-anchor="middle">${time(hour*60)}</text>`)}
-      ${unavailable.map((band,index)=>svg`<text class=${`unavailable-band ${this.disabled(band)?'disabled-label':''}`} x="40" y=${18+index*14} role=${this.edit?'button':'img'} tabindex=${this.edit?'0':'-1'} aria-label=${this.edit?'Edit unavailable dynamic time band':'Solar event unavailable'} @click=${()=>{if(this.edit)this.emit('band-edit',band);}} @keydown=${(e:KeyboardEvent)=>{if(this.edit&&e.key==='Enter'){this.emit('band-edit',band);e.preventDefault();}}}>${this.disabled(band)?'Disabled · ':''}Solar event unavailable *</text>`)}
+      ${unavailable.map((band,index)=>svg`<text class=${`unavailable-band ${this.disabled(band)?'disabled-label':''}`} x="40" y=${18+index*14} role=${this.edit?'button':'img'} tabindex=${this.edit?'0':'-1'} aria-label=${this.edit?this.t('solarEdit'):this.t('noSolar')} @click=${()=>{if(this.edit)this.emit('band-edit',band);}} @keydown=${(e:KeyboardEvent)=>{if(this.edit&&e.key==='Enter'){this.emit('band-edit',band);e.preventDefault();}}}>${this.disabled(band)?this.t('disabled')+' · ':''}${this.t('noSolar')} *</text>`)}
       <g class=${`active-schedule ${this.previewSub?'dimmed':''}`}>
-      ${this.sub.bands.map(b=>{const minutes=resolvedBand(b,this.solarMinutes);return minutes?svg`<g class=${this.disabled(b)?'disabled-band':''}><rect class="band-hit" x=${x(minutes[0])+14} y="30" width=${Math.max(0,x(minutes[1])-x(minutes[0])-28)} height="78" fill="transparent" @pointerdown=${(e:PointerEvent)=>{if(this.edit)this.down(e,b);}}/><line x1=${x(minutes[0])} y1="78" x2=${x(minutes[1])} y2="78" stroke="currentColor" stroke-dasharray="6 5" pointer-events="none"/>${this.disabled(b)?svg`<text class="disabled-label" x=${x((minutes[0]+minutes[1])/2)} y=${b.one_off?126:24} text-anchor="middle">Disabled</text>`:nothing}</g>`:nothing;})}
+      ${this.sub.bands.map(b=>{const minutes=resolvedBand(b,this.solarMinutes);return minutes?svg`<g class=${this.disabled(b)?'disabled-band':''}><rect class="band-hit" x=${x(minutes[0])+14} y="30" width=${Math.max(0,x(minutes[1])-x(minutes[0])-28)} height="78" fill="transparent" @pointerdown=${(e:PointerEvent)=>{if(this.edit)this.down(e,b);}}/><line x1=${x(minutes[0])} y1="78" x2=${x(minutes[1])} y2="78" stroke="currentColor" stroke-dasharray="6 5" pointer-events="none"/>${this.disabled(b)?svg`<text class="disabled-label" x=${x((minutes[0]+minutes[1])/2)} y=${b.one_off?126:24} text-anchor="middle">${this.t('disabled')}</text>`:nothing}</g>`:nothing;})}
       ${repeat(markers,marker=>marker.key,({key,band:b,endpoint})=>{
           const start = endpoint==='start_minute'; const minutes=resolvedBand(b,this.solarMinutes)!;const minute=minutes[start?0:1],dynamic=start?b.start_dynamic:b.end_dynamic,label=`${time(minute)}${dynamic?' *':''}`;
           const touching=this.sub.bands.some(other=>other.id!==b.id&&resolvedBand(other,this.solarMinutes)?.[start?1:0]===minute);
@@ -171,7 +173,7 @@ export class SchedulingTimeline extends LitElement {
           const compact=minutes[1]-minutes[0]<15;
           const top=!start&&compact?66:36;const bottom=!start&&compact?104:88;
           const center=x(minute)+offset;const labelY=(top+bottom)/2;
-          return svg`<g data-marker=${key} class="marker ${start?'start':'end'} ${b.one_off?'one-off':''} ${this.disabled(b)?'disabled':''} ${key===this.activeMarker?'selected':''}" role="button" tabindex="0" aria-pressed=${key===this.activeMarker} aria-label=${`${b.one_off?'One-off. ':''}${this.disabled(b)?'Disabled. ':''}${start?'Target start':'Setback stop'} ${time(minute)}${minute===1440?' End of day / midnight':''}. ${this.edit?'Enter edits, Delete removes band, arrows adjust five minutes.':'Select to bring forward. Tab selects overlapping markers.'}`}
+          return svg`<g data-marker=${key} class="marker ${start?'start':'end'} ${b.one_off?'one-off':''} ${this.disabled(b)?'disabled':''} ${key===this.activeMarker?'selected':''}" role="button" tabindex="0" aria-pressed=${key===this.activeMarker} aria-label=${`${b.one_off?this.t('once')+'. ':''}${this.disabled(b)?this.t('disabled')+'. ':''}${start?this.t('targetStart'):this.t('setbackStop')} ${time(minute)}${minute===1440?' '+this.t('endDay'):''}. ${this.edit?this.t('editKeys'):this.t('selectKeys')}`}
             @pointerdown=${(e:PointerEvent)=>this.down(e,b,endpoint)}
             @focus=${()=>{if(this.activeMarker!==key)this.promote(key,true);}}
             @keydown=${(e:KeyboardEvent)=>{if(!this.edit){if(e.key==='Enter'||e.key===' '){this.promote(key);e.preventDefault();}return;}if(e.key==='Enter'){this.emit('band-edit',b);e.preventDefault();}if(e.key==='Delete'){this.emit('band-delete',b);e.preventDefault();}if(['ArrowLeft','ArrowRight'].includes(e.key)){if(!(endpoint==='start_minute'?b.start_dynamic:b.end_dynamic)){b[endpoint]=clampEndpoint(this.sub,b,endpoint,minute+(e.key==='ArrowLeft'?-5:5),this.solarMinutes);if(b.one_off_run)delete b.one_off_run.minutes;this.emit('band-change',{});this.requestUpdate();}e.preventDefault();}}}>
@@ -183,12 +185,12 @@ export class SchedulingTimeline extends LitElement {
       </g>
       ${this.sub.bands.filter(b=>b.one_off).map(b=>{const minutes=resolvedBand(b,this.solarMinutes);return minutes?this.oneOffBadge(x((minutes[0]+minutes[1])/2)):nothing;})}
       ${this.showCurrentTime?svg`<line class="current-line" x1=${x(this.minute)} y1="31" x2=${x(this.minute)} y2="149" stroke="var(--orange,#ff861f)" stroke-width="3.5" pointer-events="none"/>`:nothing}
-      ${this.previewSub?svg`<g class="ghost-preview" role="img" aria-label=${`Preview ${this.previewDay} sub-schedule`}>${this.previewSub.bands.map(band=>{const minutes=resolvedBand(band,this.previewSolarMinutes);return minutes?svg`<g class=${`${this.disabled(band,this.previewSub!)?'disabled-preview':''} ${band.one_off?'one-off-preview':''}`}><line class="ghost-connector" x1=${x(minutes[0])} y1="68" x2=${x(minutes[1])} y2="68"/>${band.one_off?this.oneOffBadge(x((minutes[0]+minutes[1])/2)):nothing}${this.disabled(band,this.previewSub!)?svg`<text class="disabled-label" x=${x((minutes[0]+minutes[1])/2)} y=${band.one_off?126:24} text-anchor="middle">Disabled</text>`:nothing}${(['start_minute','end_minute'] as const).map(endpoint=>{const start=endpoint==='start_minute',minute=minutes[start?0:1],center=x(minute),dynamic=start?band.start_dynamic:band.end_dynamic;return svg`<g class="ghost-endpoint"><path class=${`ghost-marker ${start?'start':'end'}`} d=${`M ${center} 108 L ${center-9} 82 L ${center-9} 30 L ${center+9} 30 L ${center+9} 82 Z`}/><text x=${center} y="56" text-anchor="middle" dominant-baseline="central" transform=${`rotate(-90 ${center} 56)`}>${time(minute)}${dynamic?' *':''}</text></g>`;})}</g>`:nothing;})}</g>`:nothing}
-      ${this.showCurrentTime?svg`<g class="current-label" role="img" aria-label=${`Current time ${time(this.minute)}`} pointer-events="none">
+      ${this.previewSub?svg`<g class="ghost-preview" role="img" aria-label=${this.t('previewDay',{day:this.previewDay})}>${this.previewSub.bands.map(band=>{const minutes=resolvedBand(band,this.previewSolarMinutes);return minutes?svg`<g class=${`${this.disabled(band,this.previewSub!)?'disabled-preview':''} ${band.one_off?'one-off-preview':''}`}><line class="ghost-connector" x1=${x(minutes[0])} y1="68" x2=${x(minutes[1])} y2="68"/>${band.one_off?this.oneOffBadge(x((minutes[0]+minutes[1])/2)):nothing}${this.disabled(band,this.previewSub!)?svg`<text class="disabled-label" x=${x((minutes[0]+minutes[1])/2)} y=${band.one_off?126:24} text-anchor="middle">${this.t('disabled')}</text>`:nothing}${(['start_minute','end_minute'] as const).map(endpoint=>{const start=endpoint==='start_minute',minute=minutes[start?0:1],center=x(minute),dynamic=start?band.start_dynamic:band.end_dynamic;return svg`<g class="ghost-endpoint"><path class=${`ghost-marker ${start?'start':'end'}`} d=${`M ${center} 108 L ${center-9} 82 L ${center-9} 30 L ${center+9} 30 L ${center+9} 82 Z`}/><text x=${center} y="56" text-anchor="middle" dominant-baseline="central" transform=${`rotate(-90 ${center} 56)`}>${time(minute)}${dynamic?' *':''}</text></g>`;})}</g>`:nothing;})}</g>`:nothing}
+      ${this.showCurrentTime?svg`<g class="current-label" role="img" aria-label=${this.t('currentTime',{time:time(this.minute)})} pointer-events="none">
         <rect x=${x(this.minute)-32} y="1" width="64" height="30" rx="8"/>
         <text x=${x(this.minute)} y="22" text-anchor="middle">${time(this.minute)}</text>
       </g>`:nothing}
-    </svg>${this.edit?html`<div class="marker-tools">${selected?html`<button @click=${()=>this.emit('band-edit',selected.band)}>Edit times</button><button @click=${()=>this.emit('band-delete',selected.band)}>Delete band…</button>`:nothing}</div>`:nothing}`;
+    </svg>${this.edit?html`<div class="marker-tools">${selected?html`<button @click=${()=>this.emit('band-edit',selected.band)}>${this.t('editTimes')}</button><button @click=${()=>this.emit('band-delete',selected.band)}>${this.t('deleteMarker')}</button>`:nothing}</div>`:nothing}`;
   }
 }
 if(!customElements.get('hsm-timeline'))customElements.define('hsm-timeline', SchedulingTimeline);

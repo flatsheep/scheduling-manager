@@ -13,12 +13,34 @@
   },
   "entity": {
     "switch": {
-      "away": {
-        "name": "Away"
+      "away": {"name": "Away", "state_attributes": {"away_until": {"name": "Away until"}}},
+      "disabled": {"name": "Disabled", "state_attributes": {
+        "path": {"name": "Control path"}, "immutable_path": {"name": "Permanent control path"},
+        "schedule_name": {"name": "Schedule"}, "sub_schedule_name": {"name": "Sub-schedule"},
+        "disabled_until": {"name": "Disabled until"}, "own_disabled": {"name": "Disabled directly"},
+        "parent_disabled": {"name": "Disabled by parent"}, "suspended_by_away": {"name": "Suspended by Away"},
+        "kind": {"name": "Control type", "state": {"schedule": "Schedule", "sub_schedule": "Sub-schedule"}}
+      }},
+      "disabled_band": {
+        "name": "Start {start} Stop {stop} disabled",
+        "state_attributes": {
+          "path": {"name": "Control path"}, "immutable_path": {"name": "Permanent control path"}, "legacy_paths": {"name": "Legacy paths"},
+          "schedule_name": {"name": "Schedule"}, "sub_schedule_name": {"name": "Sub-schedule"},
+          "disabled_until": {"name": "Disabled until"}, "own_disabled": {"name": "Disabled directly"},
+          "parent_disabled": {"name": "Disabled by parent"}, "suspended_by_away": {"name": "Suspended by Away"},
+          "schedule_disabled": {"name": "Schedule disabled"}, "sub_schedule_disabled": {"name": "Sub-schedule disabled"},
+          "kind": {"name": "Control type", "state": {"band": "Time band"}},
+          "start": {"name": "Start", "state": {"sunrise": "Sunrise", "sunset": "Sunset", "dawn": "Dawn", "dusk": "Dusk", "noon": "Solar noon", "midnight": "Solar midnight"}},
+          "stop": {"name": "Stop", "state": {"sunrise": "Sunrise", "sunset": "Sunset", "dawn": "Dawn", "dusk": "Dusk", "noon": "Solar noon", "midnight": "Solar midnight"}}
+        }
       }
     },
     "binary_sensor": {
-      "active": {"name": "Active"}
+      "active": {"name": "Active", "state_attributes": {
+        "name": {"name": "Schedule"}, "category": {"name": "Category"}, "enabled": {"name": "Enabled"},
+        "away_enabled": {"name": "Away included"}, "suspended_by_away": {"name": "Suspended by Away"},
+        "members": {"name": "Entities"}, "sub_schedules": {"name": "Sub-schedules"}, "next_transition": {"name": "Next action"}
+      }}
     }
   },
   "services": {
@@ -41,6 +63,7 @@
     }
   },
   "exceptions": {
+    "not_loaded": {"message": "Set up Visual Scheduler first."},
     "unsupported_version": {
       "message": "Visual Scheduler requires Home Assistant 2026.7 or later."
     },

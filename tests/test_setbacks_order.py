@@ -66,8 +66,9 @@ class SetbackOrderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.stop(first), temp(10))
         self.assertEqual(self.stop(second), temp(16))
         attrs = section_attributes(self.manager, self.section(first), self.manager.schedule_activity()[first])
-        self.assertEqual(attrs['members'][0]['end']['temperature'], temp(10))
-        self.assertFalse(attrs['members'][0]['setback_shared'])
+        self.assertNotIn('members', attrs)
+        self.assertEqual(self.section(first)['entities'][0]['setback'], temp(10))
+        self.assertFalse(self.section(first)['entities'][0]['setback_shared'])
 
     async def test_omitted_sharing_defaults_to_independent_and_existing_edits_stay_local(self):
         section, settings = fixture()

@@ -6,8 +6,9 @@ import voluptuous as vol
 
 from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
-from homeassistant.exceptions import HomeAssistantError, Unauthorized
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
 
+from .capabilities import bound
 from .const import DOMAIN
 from .controls import matches_path
 from .runtime import get_manager
@@ -27,7 +28,7 @@ async def async_register(hass: HomeAssistant) -> None:
                 raise Unauthorized()
         manager = get_manager(hass)
         if manager is None:
-            raise HomeAssistantError("Set up Visual Scheduler first")
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="not_loaded")
         result = visible(manager, user) if user is not None else manager.public()
         result["editable"] = False
         return result
@@ -48,7 +49,7 @@ async def async_register(hass: HomeAssistant) -> None:
                 raise Unauthorized()
         manager = get_manager(hass)
         if manager is None:
-            raise HomeAssistantError("Set up Visual Scheduler first")
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="not_loaded")
         try:
             if call.service == "set_disabled":
                 await manager.set_disabled(call.data["path"], call.data["disabled"])
@@ -58,7 +59,8 @@ async def async_register(hass: HomeAssistant) -> None:
                     section["id"]
                     for section in manager.model["schedules"]
                     if any(
-                        user.permissions.check_entity(
+                        bound(hass, manager.model["entity_settings"][m["entity_key"]])
+                        and user.permissions.check_entity(
                             manager.model["entity_settings"][m["entity_key"]]["entity_id"], POLICY_READ
                         )
                         for m in section["entities"]
@@ -74,7 +76,7 @@ async def async_register(hass: HomeAssistant) -> None:
                 return dict(state)
             return {"controls": list(states.values())}
         except Invalid as err:
-            raise HomeAssistantError(
+            raise ServiceValidationError(
                 translation_domain=DOMAIN,
                 translation_key="invalid_action",
                 translation_placeholders={"error": str(err)},

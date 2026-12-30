@@ -1,5 +1,307 @@
 # Verification results
 
+## 2026-12-30 — stable release 2.3.0
+
+The stable runtime matches the audited 2.3.0-dev.14 candidate below; only
+release-version metadata and generated card/loader fingerprints changed.
+The final release additionally passed:
+
+- All 340 backend tests (19 suites) on the isolated HA 2026.8.1 development
+  image, with 95.22% combined line/branch coverage.
+- Ruff, selected formatter checks, mypy (26 files) and pinned official hassfest
+  (one valid integration, zero invalid).
+- TypeScript and reproducible frontend build, 37 unit tests, and 34 targeted
+  Chromium regressions covering entity selection, settings policies and reconnects.
+- Extracted release ZIP upgrade/rollback test on HA 2026.12.2 against the
+  publicly released v2.2.4 using synthetic persisted schedules and pending Stops.
+- Clean tracked-source/package checks and deterministic ZIP byte/CRC validation.
+
+The full multi-version and browser matrix for the equivalent audited candidate
+is documented below. All release rechecks used isolated fixtures, not a running
+Home Assistant configuration. Remote CI runs separately.
+
+## 2026-12-29 — audit remediation, private candidate `2.3.0-dev.14`
+
+Base `e3c35c1a73188ffc3cfe2a680fb9925ab71adeef` plus unpublished work. This
+entry supersedes the local.13 assessment below: real HA Store write failures,
+registry replacement and Strict contention were reproducible. Source only.
+Card `b1f3792b8692`, outer loader `c61afce84276`. The 42 integration files have
+aggregate SHA-256 `04d3ed9bffbe74feb3c39ee853548ca675b33b43e57c179dd7a7904954609dba`
+(hash the UTF-8 concatenation of sorted `sha256sum` lines with repository-relative
+paths, two spaces and LF). The ZIP additionally includes this document.
+
+### Gates
+
+| Isolated Home Assistant | Runner | Passed |
+| --- | --- | ---: |
+| 2026.8.1 dev image | `python tools/check_backend.py --coverage` | 340 |
+| 2026.11.0 official | `python tools/check_backend.py --fork` | 340 |
+| 2026.12.1 official | same | 340 |
+| 2026.12.2 official | same | 340 |
+| 2026.12.2 local runtime (installed image ID `714eb31c9a21`) | same, candidate source | 340 |
+
+19 suites per row, zero skips/failures. Single-worker children, network disabled,
+temporary configs, mocked devices, no production mounts. Combined line/branch
+coverage **95.22%** (gate 95.10%); Ruff, selected 10-file formatter gate, gradual
+mypy (26 files), cold async safety check, pinned hassfest (1 valid, 0 invalid),
+and `git diff --check` passed. Uncached 2026.7.0, 9.4, 10.1 not executed. No remote
+CI or quality-tier certification. HA emitted normal custom-component/network,
+aiohttp key and fixture timing/deprecated mock climate notices.
+
+Frontend `npm run build` including TypeScript, 37 Vitest, 155 Chromium, 152 WebKit
+passed; three CDP touch/scroll tests Chromium only. Two further browser regressions
+(rebind confirmation and same-revision stale activation) passed in both engines
+in a 9-case reconnect rerun: **157 / 154 distinct passes** respectively. Initial
+WebKit screenshot writes failed on the read-only bind; reran with a disposable
+artifacts tmpfs. Isolated build with only selected sources and existing dependencies
+matched all five generated files. No fresh dependency install, standalone frontend
+lint target or Vitest coverage provider. Chromium V8 smoke reached 256/498 reported
+bundle functions during load/settings/editor; not a suite-wide coverage percentage.
+
+The local ZIP passed CRC and byte comparison, extracted-only config entry, loader,
+card HTTP serving, reload and identity checks. SemVer/AwesomeVersion and Python
+version ordering checked between 2.2.4 and 2.3.0. `tools/check_rollback.py` tested
+the Git-base scheduler → candidate → Git-base → candidate on a synthetic Store:
+mock calls 21, 13 (failure), 13 (failure), 13 (success); no duplicate Start or
+remaining Stop. This demonstrates the tested schema-1 subset only. Dirty/untracked
+source and mismatched version checks rejected as intended. A clean tracked release
+build still requires incorporating the intended unpublished files separately.
+
+### Audit reproductions and performance
+
+HA 2026.12.2, one CPU, 640 MiB, original `vs-run` protocol (100 synthetic states,
+two fixed daily bands, real entry/Store and mock context echoes). Prior numbers from
+the independent local.13 review. Single samples, not percentiles or latency guarantees.
+
+| Schedules | Start wall ms before→after | Store calls | 1k Strict CPU ms | 20 subscriptions wall ms | Start / Strict / signal max lag after, ms |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 11 | 72.8→24.21 | 12→2 | 891→23.41 | 47.6→2.25 | 8.98 / 1.75 / 0.26 |
+| 50 | 462→74.06 | 51→2 | 3036→40.34 | 138.6→8.13 | 29.63 / 4.04 / 6.12 |
+| 100 | 1586→118.14 | 101→2 | 5975→50.01 | 379.7→17.04 | 70.55 / 4.87 / 15.02 |
+
+Exactly N Starts; one correction/two writes per burst. No calls/writes for unrelated
+events. Eleven 50 ms Stops took 210.45 ms vs 609 ms. Store calls are not fsyncs.
+Injected swallowed WriteError: zero sends, cursor unchanged in memory and disk,
+one command on reload. Both migration receipt fault boundaries tested. Replacement
+remained 17; old Stop stayed pending after admin rebind. Disabled Active sensors
+raised no write errors. Held 300-event queue: 2 tasks including harness vs 301;
+the attribute-only follow-up finished at 21. Flapping retained pending/error when
+the mock kept failing. Feedback: 1 correction in 0.6 s vs 8, plus circuit tests.
+Re-entrant `set_disabled` completed within the 100 ms fixture guard. Twice repeated
+browser detach/reattach (30 cycles each): 1/2/4/1 subscriptions/listeners/observers/
+intervals → 0/0/0/0 at final removal; no stale user marker.
+
+`tools/soak_scheduler.py` with 20 independently filtered callback sinks and 50 ms
+services: 11/50/100 Starts in 181.6/787.0/1500.7 ms, peak 4 concurrent calls.
+60/30/30 traced reloads and 2,400 additional subscribe/unsubscribe pairs. Zero old
+managers alive after GC; 1 task / 34 bus listeners at each post-reload checkpoint.
+Integration-attributed bytes cycle 5→last: 160707→177287 / 552600→567906 /
+1074294→1086354. Includes cache warming. Not native or browser heap measurements,
+slow network consumers, or proof of indefinite stability. Remaining risks include
+large-model loop lag, external at-least-once replay and retained orphan obligations.
+See `API.md` for retry, identity, privacy and removal impacts.
+
+## 2026-12-29 — local.13 regression and stability validation
+
+**Decision: continue local testing.** Tested the uncommitted `2.3.0-local.13`
+working tree based on `e3c35c1`, including untracked sources. No confirmed
+scheduler defect. This is not a release build. Production received no changes.
+
+### Isolated backend
+
+Read-only code mounts, temporary HA environments, mocked entities and services,
+no external network. All 19 suites ran on each row, with zero failures or skips.
+
+| HA | Python | Payload / runner | Passed |
+| --- | --- | --- | ---: |
+| 2026.8.1 | 3.14.6 | Checkout, development image, `check_backend.py --coverage` | 325 |
+| 2026.11.0 | 3.14.10 | Checkout, official image, isolated selections | 325 |
+| 2026.12.1 | 3.14.10 | Checkout, official image, isolated selections | 325 |
+| 2026.12.2 | 3.14.10 | Checkout, official image, `check_backend.py` | 325 |
+| 2026.12.2 | 3.14.10 | Installed integration bytes, separate copy using the local runtime image, isolated selections | 325 |
+
+For the supplemental runs, a temporary single-worker harness reused imports,
+forking a child for each repository `run_suite.py` selection (including individual
+migration, lifecycle and standards cases). The cold async audit used a fresh
+interpreter. HA 2026.11.0 initially resolved an unrelated `tools` package before
+running any tests; pointing the harness at the project tools fixed discovery.
+HA 2026.7.0, 2026.9.4 and 2026.10.1 images were unavailable. Coverage.py 7.10.7
+on 2026.8.1 reported **95.14%** including branches; minimum 95.10%.
+
+All rows passed the same counts: activation 9, admission 34, async safety 1,
+backend 56, bands 33, controls 12, domain migration 16, dynamic 7, frontend 2,
+lifecycle 18, localization 2, one-off 33, policy 19, schedule read 2, setbacks/order
+21, standards 11, states 24, sub-schedules 16 and timed Away 9.
+
+### Additional stress checks on 2026.12.2
+
+- Seven temporary probes passed. Twenty concurrent Saves against one revision
+  produced one commit and 19 conflicts. Thirty-two simultaneous ticks preserved
+  midnight Stop-before-Start and the saved order of three shared targets.
+  Restart across a one-off Stop and a recurring midnight Start kept the final
+  target, cleaned the one-off and did not replay it. Two Strict cases verified
+  different ownership and correction outcomes for missed Starts with recovery
+  enabled versus disabled, followed by the midnight Stop.
+- Two calendar probes checked five explicit instants (including Lord Howe's
+  half-hour DST change) and compared continuous compilation against six-hour
+  slices across five time zones and six dates, including year-end. Single fixed
+  overnight bands remain invalid; day-spanning coverage uses adjacent bands.
+- Ten seeded shuffles (1300–1309) of 88 existing edge cases and the five new
+  scheduler probes passed **930/930 executions**. These are repeats, not new
+  distinct tests. Included strict overrides, collision ordering, recovery,
+  pending retries, one-off cleanup, expired gates, timezone and stale callbacks.
+- Existing synthetic benchmark, 1,301 states: 2, 20 and 100 simultaneous schedules
+  produced exactly 2, 20 and 100 mock calls, no full capability scans and 3, 21
+  and 101 journal writes. Memory-store dispatch took 2.7, 60.3 and 1,326.3 ms
+  respectively on a CPU-limited container. Large coincident batches merit monitoring;
+  these figures do not estimate real hardware latency.
+
+### Browser, integration and release checks
+
+- Node 22.20.0, npm 10.9.3, existing installed dependencies: Vitest 4.1.11
+  **37/37** in eight files. Two disposable TypeScript 5.9.3 / esbuild 0.25.11
+  builds matched both checked-out card copies, loader, `card_build.py` and notices
+  byte-for-byte. No dependency reinstall from the registry.
+- Playwright 1.56.0, one worker per run: Chromium 141.0.7390.37 **154/154**.
+  WebKit 26.0 **150 passed, 1 timed out, 3 skipped** on the first full run.
+  `localization.spec.ts:208` (live language switching) exceeded 30 seconds during
+  high host load. Five isolated repeats with the unchanged timeout passed in
+  3.1–6.4 seconds. Root cause unconfirmed. The three Chromium-only CDP gestures
+  (hold cancellation, held drag, bounded entity scrolling) passed in Chromium.
+- Isolated installed-runtime Hall Screen: Chromium and touch WebKit loaded the
+  actual `local.13` loader `b6b22c42199d` and card `7c306b77a93f`. Both passed
+  native and forced-fallback selection/filtering, Cancel/focus, native ID search,
+  draft Add, Save, reload, duplicate exclusion and edit cancellation. One schedule
+  write per flow only at Save; zero device service calls. Recorder was omitted
+  from the fixture (`recorder/info` unknown). WebKit reported 16px through the
+  fallback pseudo-element style API even with forced sizes. The original input
+  screenshot matched the 17px reference byte-for-byte and differed from 16px
+  and 22px controls. No physical phone, tablet or live-device testing.
+- Ruff 0.14.0 lint and all ten CI formatting targets passed; mypy 1.18.2 passed
+  26 source files on the 2026.8.1 dev image. Pinned hassfest `c79061c27ff0`
+  reported one valid integration, zero invalid. Hosted HACS/GitHub checks not run.
+  Two temporary ZIPs were identical: 96 entries, 42 integration files, 37 PNGs,
+  matching source bytes and valid CRCs. All 25 README and six guide local PNG
+  references resolved. No deployment or publication.
+- Before any release, align the integration manifest, frontend and release version,
+  include the currently untracked dependencies and assets, and verify a clean
+  checkout on the remaining matrix. The checkout manifest is `2.2.4`, installed
+  manifest `2.1.0`, and card/package `2.3.0-local.13`. The only other difference
+  in the installed component was formatting in `services.py` (identical Python AST).
+
+## Add entity styling — 2.3.0-local.11
+
+- Build, 37 unit tests, 26 focused Chromium and 18 mobile WebKit tests passed.
+  All five languages fit at 320px with long area names. Isolated HA 2026.12.2
+  Hall Screen on Chromium and touch WebKit: checked the native picker’s accessible
+  label, transparent type field, Cancel focus, Study + Lights intersection, ID
+  search and draft Add. Only Save sent a schedule write; no service calls.
+  Refreshed native, selected, search, mobile and fallback images. The isolated
+  fixture omitted Recorder (`recorder/info` unknown at startup).
+
+## Stacked entity filters — source build 2.3.0-local.10
+
+- Build and 37 unit tests passed. Focused browser checks: 38 Chromium, 18 touch
+  WebKit and nine desktop WebKit cases passed across runs. One desktop test
+  needed a writable temporary screenshot directory. A long area name caused
+  horizontal overflow in WebKit; after the fix, all five languages passed at
+  320px in both engines, including the final spacing and dropdown styling.
+- Isolated HA 2026.12.2, `/hall-screen/heating-schedule`, desktop Chromium and
+  touch WebKit: expanded a collapsed category, confirmed Add opened the native
+  picker with All areas / All types, cancelled back to ＋ Entity and reopened.
+  Study + Lights returned just Desk lamp and Reading lamp. Searched by entity
+  ID, selected Desk lamp and added it with Start ON. Each run sent one schedule
+  write at Save and no service calls. The minimal fixture omitted Recorder
+  (`recorder/info` unknown at startup). English screenshots captured from HA.
+- Loader `d23bdbf132ef`, card `2bc411b419fb`. No physical phone or live HA test.
+
+## New schedule → Add entity — source build 2.3.0-local.9
+
+- Build, 37 unit tests, 24 focused Chromium and 13 mobile WebKit cases passed
+  across runs and focused reruns. Initial parallel timeouts cleared with one worker.
+  Covered invalid/cancelled names, hidden and filtered rows, native and fallback
+  pickers, empty results, delayed capabilities, focus, draft cancellation and Save.
+  A padded WebKit container hid 48px of the editor until the sticky-header
+  correction. Both page and nested scroll tests passed after the fix.
+- Isolated HA 2026.12.2, `/hall-screen/heating-schedule`: fictional rows and
+  input booleans, actual integration loader and native entity and area pickers.
+  Chromium (1200×780) and touch WebKit (375×812) showed All/All and the editor
+  189px and 75px below the sticky header respectively. Cancel focused ＋ Entity;
+  reopened, selected Desk lamp, applied and saved. Each trace showed one
+  `save_section` only at Save and zero `call_service` messages. The minimal HA
+  fixture omitted Recorder, accounting for a Chromium startup `recorder/info`
+  unknown-command message. No physical phone or live HA testing.
+
+## Entity type and Area — source build 2.3.0-local.8
+
+- Build, 37 unit tests and two HA frontend asset tests passed. Chromium: 143/144
+  on the full run; the unrelated named chooser timeout passed on focused rerun.
+  33 focused WebKit picker/localisation tests passed. After refining the native
+  area field layout and All label, all eight Chromium picker cases passed again.
+- The installed HA 2026.12.2 image ran separately with loopback only, temporary
+  config and fictional registry entries on `/hall-screen/heating-schedule`.
+  Desktop Chromium and 375×812 touch WebKit loaded both HA pickers. Study +
+  Lights returned Desk lamp and Reading lamp via device inheritance. Loft lamp
+  used its entity override. Switching to Loft cleared the Study selection;
+  Loft + Switches offered no picker. Area Clear restored all three lights.
+- Verified ID search, retained Start value, Apply, Cancel, duplicate exclusion,
+  new and edited schedule Save and reload. WebSocket traces showed only deliberate
+  outer Saves wrote schedules and no service calls. WebKit edit verification
+  finished in a fresh browser session after a Playwright interaction timeout.
+  This was browser emulation, not a physical iPhone test.
+- Loader `fe51f4658430`, card `72872c9c54b0`. English screenshots taken in the
+  isolated dashboard. Production still served local.7 at verification time.
+
+## Native entity picker — source build 2.3.0-local.7
+
+- An isolated instance of the installed HA 2026.12.2 image (frontend 20261125.5)
+  served the candidate through `/hall-screen/heating-schedule` with fictional
+  helpers and no external network. A cold load registered `ha-entity-picker`
+  before the card. The HA 2026.8.1 image's frontend (20260729.6) also has the
+  context-based picker and `includeEntities` interface; that check was static.
+- Actual native desktop and touch Chromium and touch WebKit: search by name and
+  ID, Escape, selection, Clear, switching entity types, duplicate exclusion,
+  draft removal and Cancel passed. Only the two deliberate outer Saves wrote
+  schedules in the separate Chromium new/edit/reload check. No device service
+  calls. Verified German scheduler labels alongside native English HA prompts.
+- Build, 36 unit tests, all 142 Chromium fixture tests, 14 focused WebKit fixture
+  tests and two backend frontend/asset tests passed. Fixture tests simulate
+  delayed/failed/stalled editor imports and missing context. Real mobile browser
+  behaviour was simulated; physical phones and the production session were not tested.
+
+## Strict mid-window admission — source build 2.3.0-local.6
+
+- Reproduced the missing owner on the prior backend with a Monday 18:00–21:00
+  lamp band saved at 19:19:44. Tested the rebuilt card's actual `save_section`
+  payload with the handler in isolated HA using a mock lamp. With the lamp on,
+  no command on Save; with it off, one `turn_on`. In both cases manual OFF at
+  19:20:31 produced one correction and the scheduled Stop ran once at 21:00.
+- 322 backend tests in 19 suites passed on network-isolated HA 2026.12.2,
+  including 31 admission regressions. Updated two previously incompatible
+  policy expectations to require immediate action on a change to Strict.
+- TypeScript/build, 34 frontend unit tests, 38 targeted Chromium and 20 WebKit
+  checks passed, as did Ruff and mypy. The two card copies match. Three English
+  settings screenshots were refreshed. No live schedule or device tests.
+
+## Multilingual card and integration — source build 2.3.0-local.2
+
+- All 291 backend tests across 18 suites passed with isolated HA 2026.12.2,
+  networking disabled and mocked devices. The French solar-band switch name and
+  retiming test also passed on HA 2026.8.1. Hassfest found no invalid integrations.
+  Ruff checks, formatting of changed integration Python, and mypy (24 modules) passed.
+- TypeScript/build and all 34 Vitest tests passed, including completeness and
+  placeholder agreement for 324 keys in five languages. Both built card copies
+  match (SHA-256 `76d467efd750b949f083d30c56baedb11a90095b1986f439b17b25f7ba0d6378`).
+- All 127 Chromium tests and 20 focused WebKit localisation tests passed with
+  one worker per run. Repeat runs resolved resource timeouts during parallel
+  execution. Layout checks and review screenshots cover 320×568, 768×1024 and
+  1440×1100 in all five languages. These are browser fixtures, not physical devices
+  or pixel comparisons against approved reference images.
+- Coverage includes changing HA language, explicit preference/Auto, reload,
+  same-browser tab updates, user isolation, blocked storage, regular/admin controls,
+  open drafts, translated validation, preserving custom names and protocol values,
+  and the earlier enforcement/recovery regressions. No live installation was used.
+
 ## Local 2.1.0 candidate: selectable setbacks, category ordering and Marketplace
 
 - Climate memberships now have independent `setback` values by default and a

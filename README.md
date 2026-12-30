@@ -2,444 +2,410 @@
 
 <p align="right"><a href="https://www.buymeacoffee.com/flatsheep"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy me a coffee" height="32" width="116"></a></p>
 
-**A clearer way to manage your Home Assistant schedules.**
+**A visual way to manage your Home Assistant schedules.**
 
-Bring heating, hot water, lighting and other supported devices together on
-aligned, interactive timelines. See what happens when, which devices each
-schedule controls, and how your morning, daytime and evening routines fit together.
+See your heating, hot water and lighting routines together on a 24-hour timeline.
+Choose when each schedule starts and stops, and what each entity should do.
+For example, warm the kitchen before breakfast and turn on the outside lights
+15 minutes before sunset.
 
-Create a schedule, add its devices, choose their Start/Stop settings, then build
-its time bands visually. Give each day its own routine, group days that share a
-pattern, or mix both. Drag markers for quick adjustments, enter exact times, or
-follow sunrise and sunset with offsets.
+<img src="docs/images/overview.png" alt="Two heating schedules and outside lights aligned on the same timeline" width="640">
 
-Scheduling runs inside Home Assistant, even when your dashboard is closed.
-Manual device adjustments stay in place until the next relevant transition.
+- **One schedule, several entities.** Set different temperatures or actions for each.
+- **Named day groups.** Give weekdays and weekends different routines. Check another day without changing anything.
+- **Recurring or one-off time bands.** Use fixed times or solar events. A one-off removes itself after its cycle finishes.
+- **Activate Now.** Start an idle schedule immediately and see the time remaining beside its name.
+- **Visual editing.** Drag markers or enter precise times on a phone, tablet or computer.
+- **Pauses and Away.** Pause a schedule, a day group or a recurring band. Choose which schedules to pause when you go away.
+- **Categories and filters.** Find schedules by area, floor or activity, and use Home Assistant automations to control them.
 
-![Visual Scheduler overview with grouped schedules and aligned timelines](docs/images/overview.png)
-
-- **Multiple devices per schedule**, each with its own Start/Stop settings, such
-  as different room temperatures or ON/OFF states for lights.
-- **Named day groups** for weekday, weekend or individual-day routines. Preview
-  another day's timetable without changing saved settings or commanding devices.
-- **Recurring or one-off bands**, with fixed times or solar events and offsets.
-  Temporary bands remove themselves after their cycle completes.
-- **[Activate Now](#activate-now):** start an idle schedule immediately for a set
-  time and see the countdown beside its name.
-- **Visual editing:** drag markers, enter exact times, and use the same card on
-  desktop, tablet or phone.
-- **Flexible pauses:** disable schedules, day groups or recurring bands; use Away
-  for participating schedules, indefinitely or until a chosen time.
-- **HA automation controls**, collapsible categories and area/floor/activity filters.
-
-**Integration and card: 2.2.4 · Home Assistant 2026.7+**
-See [test results](TEST_RESULTS.md) for verified HA versions and the current validation scope.
-
-**Upgrading from 1.x?** Version 2.0 completes the integration's rename. Follow the
-[one-time migration](docs/MIGRATION.md) to transfer your existing schedules:
-update, restart, add the new integration, then perform the verification restart.
-Action names and the default Away entity change, and device-based automation
-targets need updating. Read the guide before upgrading; do not delete the old entry first.
-
-[Install](#install) · [Quick start](#quick-start) · [Activate Now](#activate-now) · [One-offs](#one-off-time-bands)
-· [Solar times](#fixed-and-solar-time-bands) · [Pausing](#pause-schedules-or-bands)
-· [Away](#away-mode) · [Filters and previews](#categories-filters-and-day-previews)
-· [Automations](#automation-controls) · [User guide](docs/USER_GUIDE.md)
+[Install](#install) · [Quick start](#quick-start) · [Language](#language) · [Enforcement and recovery](#schedule-enforcement-and-recovery) · [Solar times](#fixed-and-solar-time-bands) · [One-offs](#one-off-time-bands) · [Activate Now](#activate-now) · [Pausing](#pause-schedules-or-bands) · [Away](#away-mode) · [Filters and day previews](#categories-filters-and-day-previews) · [Automations](#automation-controls) · [User guide](docs/USER_GUIDE.md)
 
 ## Install
 
-Visual Scheduler (formerly Scheduling Manager) is in the community catalogue
-shared by Home Assistant's **Marketplace** and older **HACS** installations.
-One installation includes the
-integration and its matching dashboard card. No separate JavaScript resource or
-YAML is needed.
+Visual Scheduler includes the integration and its dashboard card. You do not
+need to add a separate card resource or edit any configuration files.
 
 ### Home Assistant 2026.11 or newer: Marketplace
 
 1. Open **Settings → Marketplace** and search for **Visual Scheduler**.
-2. Select **Install** and follow the integration's setup flow. A fresh Marketplace
-   installation goes directly to setup without a restart.
-3. Add the dashboard card using the steps below.
+2. Select **Install** and follow the setup instructions. A new installation takes you straight to setup.
+3. [Add the dashboard card](#add-the-dashboard-card).
 
-Marketplace is built into HA 2026.11; do not install standalone HACS on these
-versions. Existing HACS installations, downloads, custom repositories and update
-entities are carried over automatically when HA upgrades. See the official
-[Marketplace guide](https://www.home-assistant.io/integrations/marketplace/).
+Marketplace is built into Home Assistant. If you used HACS before upgrading,
+Home Assistant carries over your installations, custom repositories and updates.
+See the [Marketplace guide](https://www.home-assistant.io/integrations/marketplace/).
 
-### Home Assistant 2026.10 or older: HACS
+### Earlier supported versions: HACS
 
-1. Open **HACS** and search for **Visual Scheduler**.
-2. Download it, then **restart Home Assistant**.
-3. Open **Settings → Devices & services → Add integration**, search for
-   **Visual Scheduler**, and add it.
+1. Open **HACS**, search for **Visual Scheduler** and download it.
+2. Restart Home Assistant.
+3. Open **Settings → Devices & services → Add integration** and add **Visual Scheduler**.
 
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=flatsheep&repository=scheduling-manager&category=integration)
 
 ### Add the dashboard card
 
-1. Create a dedicated dashboard view and choose **Panel (single card)** as its
-   view type. Give the view a title, such as *Visual Scheduler*.
-2. Choose **Add card → By card**, search for **Visual Scheduler**, then select
-   it as the view's single card. Save and leave dashboard editing.
-3. Choose **＋ Schedule** to begin your first routine.
+1. Create a dashboard view. Choose **Panel (single card)** to give the timelines and entity settings more room. Other layouts also work.
+2. Choose **Add card → By card**, search for **Visual Scheduler** and select it. Save and leave dashboard editing.
 
-Panel layout is recommended because it gives the timelines and device settings
-room to sit together. Other dashboard layouts are supported too. The card uses
-the **dashboard view's title** as its heading; an untitled view leaves it blank.
+If the card is missing, refresh the browser or reopen the Home Assistant app.
 
-Refresh your browser or reopen the companion app if the card is not listed yet.
-For updates, use **Settings → Updates** or the installed project in Marketplace;
-older HA versions use HACS. Install the update, follow the restart notice, then
-refresh the dashboard. Your saved schedules and existing dashboard cards are
-retained. Existing integration entries and dashboard views keep their saved titles.
+> [!TIP]
+> The dashboard view’s title becomes the card heading. Name the view *Visual Scheduler*, for example, or leave the title blank for no heading.
 
-**Already have the dashboard open?** Starting with v2.2.3, an open scheduler card
-checks for a different card version when it reconnects to Home Assistant. If it
-shows **Reload dashboard**, save or cancel any schedule edits first, then use the
-button to load the updated card. When upgrading from v2.2.2 or earlier, refresh
-the dashboard once after restarting so it can pick up the new version check.
+### Updates
 
-If an existing card still shows **Scheduling Manager** as its heading, open
-**Edit dashboard → Edit view**, change the view title to **Visual Scheduler**,
-and save. No restart is needed for a dashboard title change.
+Use **Settings → Updates**, Marketplace or HACS. Follow any restart instructions,
+then refresh the dashboard. Your saved schedules and cards stay in place.
+If **Reload dashboard** appears, save or cancel any open edits before selecting it.
 
 <details>
-<summary>Not appearing in the catalogue? Add the repository as a fallback</summary>
+<summary>Can’t find Visual Scheduler in the catalogue?</summary>
 
-On HA 2026.11+, select **Add from link** in Marketplace and enter
-`https://github.com/flatsheep/scheduling-manager`. Follow the GitHub connection
-prompt if needed, then install the integration.
-
-On older HACS, new catalogue entries can take up to **8 hours** to appear. Open
-**HACS → ⋮ → Custom repositories**, add the same URL with category **Integration**,
-then follow the HACS installation steps above.
-
-If you already installed it as a custom repository, keep your existing installation;
-there is no need to remove or re-add the integration.
+In Marketplace, choose **Add from link** and enter
+`https://github.com/flatsheep/scheduling-manager`. Connect to GitHub if prompted.
+In HACS, use **HACS → ⋮ → Custom repositories**, enter the same address and
+choose **Integration**. New entries can take up to eight hours to appear in HACS.
+Keep any existing installation; there is no need to add it again.
 
 </details>
 
 <details>
-<summary>Manual installation, YAML cards and older installations</summary>
+<summary>Manual installation and YAML dashboards</summary>
 
-1. Download [scheduling-manager-2.2.4.zip](https://github.com/flatsheep/scheduling-manager/releases/download/v2.2.4/scheduling-manager-2.2.4.zip)
-   from the release.
-2. Extract `custom_components/scheduling_manager/` into your HA
-   configuration's `custom_components/` directory. Create that directory if needed.
-3. Restart HA, then add the integration and dashboard card as above.
-
-For manual updates, replace the integration folder with the new release's folder,
-restart HA and refresh your dashboard. Keep the existing integration and schedules.
-
-For YAML dashboards:
+Download the integration ZIP from [Releases](https://github.com/flatsheep/scheduling-manager/releases/latest).
+Copy `custom_components/scheduling_manager/` into your Home Assistant configuration’s
+`custom_components/` folder. Create the folder if necessary. Restart Home Assistant,
+then add the integration and card. To update, replace the integration folder,
+restart and refresh the dashboard. For a YAML dashboard, use:
 
 ```yaml
 type: custom:scheduling-manager-card
 ```
 
-The card loads automatically in YAML mode too. The integration folder and domain
-are both `scheduling_manager`. When upgrading from 1.x, use the migration procedure
-before retiring the old installation. Legacy card types and action names are not
-runtime aliases in 2.0.
-
 </details>
 
 ## Quick start
 
-### 1. Add and name a schedule
+### 1. Add a new schedule and give it a name
 
-Choose **＋ Schedule** in the header and enter a name such as *Downstairs heating*
-or *Outside lights*. The new schedule opens in edit mode with an empty timetable.
-Open an existing schedule's **cog** whenever you want to edit it again.
+Click **＋ Schedule** in the header, enter a name and choose **Add**. The dashboard
+opens the category if necessary, scrolls to your new schedule and automatically
+opens **Add entity**.
 
-![Header controls for Hide all, Filter, adding a Schedule and Away](docs/images/toolbar.png)
+| 1. Start a schedule | 2. Name it and choose Add | 3. Choose an entity |
+| :---: | :---: | :---: |
+| <img src="docs/images/add-schedule-button.png" alt="＋ Schedule in the header" width="126"> | <img src="docs/images/new-schedule-name.png" alt="New schedule named Downstairs lighting" width="210"> | <img src="docs/images/new-schedule-picker.png" alt="Add entity opens with All areas and All types" width="224"> |
 
-### 2. Add devices and choose their actions
+Open **Select an entity** and choose from the list or search by name or entity ID.
+To narrow the list first, use **Area**, **Entity type** or both. Each time the
+dialog opens, the filters start at **All areas** and **All types**.
 
-Choose **＋ Entity**, search for a supported writable device, and confirm its
-Start/Stop values. Repeat to add other devices that should follow the same times.
-Each device can have different values within the same schedule.
+Prefer to set up the schedule’s days and time bands first? Choose **Cancel** in
+**Add entity**. Your draft stays open. Choose **＋ Entity** to return to the list.
 
-<img src="docs/images/entity-target-setback.png" alt="Thermostat row with orange Start target, device name and blue Stop setback" width="430">
+<img src="docs/images/new-schedule.png" alt="The empty Downstairs lighting draft with day buttons, timeline and ＋ Entity" width="520">
 
-For thermostats, **orange is the Start target** and **blue is the Stop setback**.
-For example, Lounge could receive 21°C at Start and 13°C at Stop. Tap either
-value while editing to change it. Targets and setbacks are **independent per
-schedule by default**. In the setback popup, tick **Share setback across schedules**
-to use a common value with other schedules that opt in for the same thermostat.
+To edit an existing schedule, choose the **pencil** beside its name. Once the
+editor opens, click the name to rename it.
 
-Existing shared values are copied into independent schedule values on upgrade,
-without changing their temperatures. The first opt-in seeds the shared value from
-its current setback; later opt-ins adopt it. Unticking sharing copies the current
-shared value into that schedule. Apply changes the draft; Save commits it.
+### 2. Add entities and choose their actions
 
-For other devices, those positions hold Start/Stop states or values, such as
-**ON → Hall light → OFF**. The small trash control removes a device from the
-draft; the change takes effect on Save.
+Set the **Start** and **Stop** values for the selected entity, then choose **Add**.
+To add more entities, click **＋ Entity** again. Each can have different actions
+at the same times.
+
+| Light | Thermostat |
+| :---: | :---: |
+| <img src="docs/images/entity-picker-selected.png" alt="Desk lamp with Start state ON and Stop state OFF" width="206"> | <img src="docs/images/entity-target-setback.png" alt="Lounge with a 21°C target and 13°C setback" width="206"><br>**Lounge** changes to 21°C at Start and 13°C at Stop.<br><br>Temperatures are independent by default. Tick **Share setback across schedules** for the same thermostat in each schedule that should share its Stop value. [How sharing works](docs/USER_GUIDE.md#thermostats). |
+
+Here, **Desk lamp** switches on at Start and off at Stop. In the editor, tap
+the **orange** Start value or **blue** Stop value to change it. The bin beside
+an entity removes it from the draft.
 
 ### 3. Group days into named sub-schedules
 
-Select the weekdays that should share a timetable; selected days turn green.
-Optionally give that group a **Sub-schedule name**, such as *Weekdays* or
-*Weekends*. All selected days in the group share its bands.
+A **sub-schedule** is a group of days that share the same time bands. Select the
+days you want; they turn green. Give the group a name such as *Weekdays*,
+*Weekends* or any name you feel is suitable. Names are optional.
 
-![Named Weekdays sub-schedule with weekday selection and Disable control](docs/images/sub-schedule-days.png)
+<img src="docs/images/sub-schedule-days.png" alt="Monday to Friday selected in the Weekdays group" width="430">
 
-For a weekday/weekend routine:
+For example, to use different times at weekends:
 
-1. Select Monday–Friday and name the first group *Weekdays*.
-2. Use the **＋ beside the sub-schedule dropdown** to add another group.
-3. Select Saturday–Sunday and name it *Weekends*.
-4. Switch between the groups using the dropdown and add bands to each.
+1. Select Monday to Friday and name the group *Weekdays*.
+2. Choose **＋** beside the sub-schedule list to add a second group.
+3. Select Saturday and Sunday and name it *Weekends*.
+4. Switch between the two groups to add their time bands.
 
-You can instead give every day its own group. Each weekday belongs to only one
-sub-schedule within a schedule; days assigned elsewhere cannot be selected until
-released from that group. There are up to seven groups and ten bands per group.
+You can have up to seven groups. A day can belong to only one group in a schedule.
+Deselect it in its current group before moving it to another.
+
+> [!TIP]
+> Select at least one day in **each** sub-schedule before saving. A group with days but no time bands is valid and does nothing until you add a band.
 
 ### 4. Add time bands
 
-Choose **＋ Add time band**, set **Start** and **Stop**, then press **Apply**.
-Repeat for morning, afternoon or evening periods. You can also double-click/tap
-a blank timeline gap to create a recurring one-hour band where there is room.
+A **time band** is a period during which the scheduled actions apply. Each group
+can have up to ten bands. Start and Stop can each use a fixed time or a
+[solar event](#fixed-and-solar-time-bands).
 
-<img src="docs/images/time-band-creation.png" alt="Time-band creation popup with Start, Stop, solar options, Band status and the One-off checkbox" width="280">
+- Choose **＋ Add time band**, set **Start** and **Stop**, then choose **Apply**. Under **Recurrence**, keep **Recurring** or choose [**One-off**](#one-off-time-bands). You can only choose the type when creating the band.
+- For a one-hour recurring band, double-click a blank gap where it fits. On a touchscreen, press and hold a blank gap, or double-tap if your browser supports it.
+- Click or tap a marker once to edit the band. Drag a fixed marker to the time you want in five-minute steps. Orange marks Start and blue marks Stop. Edit solar markers (\*) in the dialog.
 
-The **orange marker** runs Start settings; the **blue marker** runs Stop settings.
-Their dashed line shows the paired interval. While editing, drag fixed-time
-markers in five-minute steps or open a band/marker's popup for precise entry.
-Solar markers have a `*` and are configured through that popup.
-
-For an overnight routine, use one band to the end of a day and another from the
-start of the next. **23:59 as Stop means following midnight**, not a one-minute gap.
+For an overnight routine, use two bands: one ending at **23:59** and another
+starting at **00:00** the next day. A Stop of **23:59** means midnight.
 
 ### 5. Choose a category and Away participation
 
-Use **Category** to group related schedules, such as *Heating* or *Lights*.
-Choose **Away included** if Away should pause this schedule, or **Away excluded**
-if it should continue normally. Both choices become active on Save.
-To add a manual run button, configure [**Manual Activation**](#activate-now) here too.
+Choose **Category** to group schedules, for example by *Heating* or *Lighting*.
+Leave **Away included** selected to pause this schedule when you go away, or
+switch to **Away excluded** to keep it running. **Manual Activation** lets you
+set up [Activate Now](#activate-now).
 
-![Schedule editor actions for Entity, Away participation, Category, Delete, Cancel and Save](docs/images/edit-actions.png)
+<img src="docs/images/edit-actions.png" alt="Editor controls including Category, Away included, Manual Activation, Cancel and Save" width="340">
 
-### 6. Save your timetable
+### 6. Save your schedule
 
-**Apply edits the draft; Save activates it. Cancel discards unsaved changes.**
-Every retained group needs selected weekdays and the schedule needs at least one
-supported entity. Empty day groups are allowed and remain inactive.
+Choose **Save** in the main editor to keep the schedule and its actions. You need
+a name, at least one supported entity with valid values and a day in every group.
+Choose **Cancel** and confirm to discard your unsaved changes.
 
-While adding or editing, **↑ / ↓ at the right edge of the edit box, level with its
-title**, move the schedule within its current category. Save keeps the new order;
-Cancel restores it. Unassigned schedules can be ordered in the same way. This is
-display order only: it does not change same-time command precedence or category order.
+> [!TIP]
+> Use **↑** and **↓** at the right of the edit box, level with the schedule title, to move it within its category, including **Unassigned**. **Save** keeps the order; **Cancel** restores it. Moving a row changes only its position, never the category order or which action takes priority.
 
-After saving, the backend runs the timetable independently of the dashboard.
-Ordinary recurring edits affect future transitions; saving during an existing
-band does not immediately replay its Start. One-offs have the timing rules below.
+> [!NOTE]
+> Home Assistant runs saved schedules even when the dashboard is closed. Saving a **Flexible** recurring band after its Start time leaves the entity as it is. A new **Strict** band can take effect as soon as you save it. [One-offs](#one-off-time-bands) have separate timing rules.
+
+## Language
+
+Open the **cog** beside **Away** and choose **Language**. **Auto** follows your
+Home Assistant profile and uses UK English if your language is unsupported.
+You can also choose **English**, **Français**, **Deutsch**, **Español** or **Nederlands**.
+
+<img src="docs/images/language-options.png" alt="Language menu with Auto and the five supported languages" width="350">
+
+The change is immediate and personal to your account in this browser or app.
+**Cancel** does not undo it. Home Assistant’s own menus and search prompts
+follow your profile. Your schedules and time zone stay the same.
+
+## Schedule enforcement and recovery
+
+**Schedule enforcement** decides what happens when you change an entity manually
+during a band. **Recovery** decides whether Home Assistant catches up on scheduled
+actions it missed while offline. A manual change after a successful Start is not
+a missed action.
+
+### Where to set them
+
+The order is **global → schedule → time band**. The most specific choice wins.
+Choose **Inherit** to follow the level above, including later changes. The two
+settings are independent: a schedule can enforce **Strict** and inherit **Recovery**.
+
+| Level | How to change it as an administrator |
+| --- | --- |
+| Global | Close the schedule editor. Open the cog beside **Away**, choose the defaults and select **Save**. |
+| Schedule | Choose the **pencil**, then the **sliders** beside **Manual Activation**. Choose **Apply**, then **Save** in the editor. |
+| Time band | Open the band, choose its settings, select **Apply**, then **Save** the schedule. |
+
+| Global defaults | One schedule’s choices |
+| :---: | :---: |
+| <img src="docs/images/global-settings.png" alt="Global Settings: Flexible and Recovery Enabled" width="318"> | <img src="docs/images/schedule-settings.png" alt="Schedule settings: Strict with Recovery set to Inherit" width="318"> |
+
+### How the options work
+
+- **Flexible** (default) leaves your manual changes in place until the next relevant action.
+- **Strict** restores the scheduled value if you change it while the band is in control. Creating or enabling an active band, switching to Strict or changing its Start value can apply it immediately. If the value already matches, no extra command is needed.
+- **Recovery → Enabled** (default) applies the latest relevant missed action for each entity. It does not run through every missed change.
+- **Recovery → Disabled** skips missed actions. It does not cancel an action already waiting for delivery or the required Stop of a one-off that started.
+
+For example, a lamp is scheduled from **18:00 to 21:00**. If it came on at 18:00
+and you turned it off at 18:30, restarting at 19:00 leaves it off in **Flexible**
+mode. If Home Assistant was offline at 18:00, **Enabled** recovery turns it on
+when Home Assistant returns at 19:00.
+
+Switch that active band to **Strict** and save: the light comes on even if
+recovery is disabled. If two schedules control the same entity, a later action
+can take over. See [execution and recovery](docs/USER_GUIDE.md#execution-and-recovery).
 
 ## Fixed and solar time bands
 
-Either endpoint can follow the clock or a solar event, independently. For example,
-start outside lights at **sunset minus 15 minutes**, then stop them at **23:00**.
+To switch outside lights on **15 minutes before sunset** and off at **23:00**:
 
-1. Open the time-band popup and tick **Solar event** below Start or Stop.
-2. Choose Sunrise, Sunset, Dawn, Dusk, Solar noon or Solar midnight.
-3. Enter an **Offset (minutes)**, then **Apply** and **Save** the schedule.
+1. Open **Time band** and tick **Solar event** under **Start**.
+2. Choose **Sunset** and enter **−15** in **Offset (minutes)**.
+3. Leave **Stop** fixed at **23:00**. Choose **Apply**, then **Save** the schedule.
 
-A negative offset means before the event; a positive one means after it. Offsets
-range from −300 to +300 minutes. The other endpoint can stay at a fixed time.
+<img src="docs/images/solar-time-band.png" alt="Sunset minus 15 minutes gives 20:45 on the example date, with Stop at 23:00" width="350">
 
-<img src="docs/images/solar-time-band.png" alt="Time-band popup with a solar Start, offset and predicted time beside a fixed Stop" width="300">
+Either time can use **Sunrise**, **Sunset**, **Dawn**, **Dusk**, **Solar noon** or
+**Solar midnight**. Enter a negative offset for earlier or a positive one for
+later, from −300 to +300 minutes. Solar midnight is the sun’s lowest point.
 
-The preview shows the event's resolved time for the displayed date, so a sunrise
-shown as 07:40 is not a fixed daily Start. Solar times use HA's configured location
-and timezone; no sun entity is required. Solar midnight means the sun's daily low
-point, which may differ from clock midnight.
-
-Only fixed endpoints can be dragged. Resolved solar times are kept within the
-local day and paired interval. If a solar event is unavailable on a date, the band
-skips that occurrence. See the [user guide](docs/USER_GUIDE.md#fixed-and-solar-times)
-for clamping and overlap behaviour.
+The calculated time changes with the date, location and time zone set in Home
+Assistant. No sun entity is needed. If an event does not occur that day, the
+band is skipped. [How times are kept within the day](docs/USER_GUIDE.md#fixed-and-solar-times).
 
 ## One-off time bands
 
-For a temporary routine, tick **One-off** when creating a band. Its red marker
-borders and calendar-clock badge show that it will expire.
+For a temporary routine, choose **＋ Add time band**, then **Recurrence → One-off**.
+Choose **Apply**, then **Save** the schedule. Red marker borders and a calendar-clock
+symbol identify the band. To change between recurring and one-off, create a new band.
 
-The checkbox starts unchecked, with **Will be removed once complete** underneath.
-Apply adds the band to your draft; Save activates it. The One-off choice is only
-available during creation, so an existing recurring band cannot be converted.
+| Creating a one-off | On the timeline |
+| :---: | :---: |
+| <img src="docs/images/time-band-creation.png" alt="A one-off from 14:00 to 16:00 with inherited enforcement and recovery disabled" width="358"> | <img src="docs/images/one-off-time-band.png" alt="Example of the red borders and calendar-clock symbol" width="150"> |
 
-<img src="docs/images/one-off-time-band.png" alt="One-off band with red-bordered Start and Stop markers and a circled calendar-clock badge" width="195">
+Even with several days selected, a one-off runs **once in total**, on the next
+eligible day. Here is what happens if today is selected, the schedule
+and group are enabled, and Away is not pausing them:
 
-- It runs **one cycle across the selected weekdays**, then is removed from every
-  associated day after Stop resolves. An empty day group is retained for reuse.
-- Times remain editable. Changing a running band's times keeps the same cycle
-  without repeating Start; an overdue edited Stop runs on Save.
-- Deletion is always available. Save cancels its remaining work without issuing
-  device commands, leaving devices as they are.
-
-When it runs depends on when you save it, assuming today is selected and the
-schedule/group is enabled with no applicable Away suspension:
-
-| When you save a 14:00–16:00 one-off | What happens |
+| Save a 14:00–16:00 one-off | Result |
 | --- | --- |
-| Before 14:00 | It waits until 14:00, then runs the full interval. |
-| At 15:00 | It starts immediately and stops at 16:00. |
-| After 16:00 | It waits for the next selected day; if only today's weekday is selected, that is next week. |
+| Before 14:00 | It starts at 14:00 and stops at 16:00. |
+| At 15:00 | It starts straight away and stops at 16:00. |
+| At or after 16:00 | It waits for the next selected day, next week if only today’s weekday is selected. |
 
-Several selected weekdays offer possible dates for **one cycle**, not one run on
-every day. Once its cycle is selected, it does not repeat the following week.
+Changing the times during a run keeps the same cycle without repeating Start.
+If the new Stop is already due, it runs on **Save**. Deleting the band and saving
+cancels its remaining actions without sending a Stop.
 
-One-offs have no individual disable switch or automation path. Parent controls
-still apply, but a selected cycle retains its Stop cleanup through disabling or
-Away. Failed Stops remain pending rather than silently expiring.
-See [one-off behaviour and recovery](docs/ONE_OFF_BANDS.md).
+One-offs have no separate **Disable** control. Pausing a group or entering Away
+does not cancel a Stop that is already required. A failed Stop stays pending.
+Once the cycle finishes, the band disappears from all its days and the group
+remains available. [One-off timing and recovery](docs/ONE_OFF_BANDS.md).
 
 ## Activate Now
 
-Use **Activate Now** to run an idle schedule without changing its timetable.
-Available in Visual Scheduler 2.2.0 and later.
+**Activate Now** is a manual override for times when you want to start an idle
+schedule straight away. It sends the configured Start action to every entity
+in the schedule without changing the time bands. An unavailable entity may
+have to wait until it reconnects.
 
-1. Add or edit a schedule and select **Manual Activation** next to **＋ Entity** and
-   **Away included**. The feature is off by default.
-2. Choose a fixed duration from **15 minutes to 6 hours** in 15-minute steps, or
-   choose **Selectable on activation** to pick a duration each time. A fixed setting
-   appears in the editor as, for example, **Manual Activation (60m)**.
-3. Select **Apply**, then **Save**. In view mode, a lightning bolt appears just to
-   the left of **Disable**. Click it to apply the schedule's Start settings.
+### Set up the lightning button
 
-During a manual run, the button turns green and shows the time remaining, such as
-`30m`, `1h`, or `1h30m`. Click it again to apply the Stop settings early; otherwise
-they apply when the timer expires. The lightning bolt returns when the run ends.
-A scheduled start or stop takes over immediately and clears the manual run.
+1. In the schedule editor, choose **Manual Activation**. It starts at **Off**.
+2. Under **Default duration**, choose 15 minutes to 6 hours in 15-minute steps, or **Selectable on activation** to decide each time.
+3. Choose **Apply**, then **Save**. The lightning bolt appears beside **Disable**.
 
-Starting with v2.2.4, regular users can use the boost button if they have permission
-to control every device in the schedule. Changing a schedule, including turning **Manual Activation**
-on or off in the editor, and using **Enable** or **Disable** require an administrator.
+| Set a duration | Check the countdown | Phone editor |
+| :---: | :---: | :---: |
+| <img src="docs/images/manual-activation-editor.png" alt="Default duration set to 60m" width="190"> | <img src="docs/images/manual-activation-countdown.png" alt="Green button with 1h remaining" width="210"> | <img src="docs/images/editor-mobile.png" alt="Phone editor showing Manual Activation (360m)" width="214"> |
 
-| Configure a fixed duration | See the time remaining |
-| --- | --- |
-| <img src="docs/images/manual-activation-editor.png" alt="Bedroom Evening schedule editor showing Manual Activation (60m)" width="300"> | <img src="docs/images/manual-activation-countdown.png" alt="Bedroom Evening schedule with a green 1h countdown beside Disable" width="300"> |
+### Start or stop a run
 
-You cannot start a manual run while the schedule is already active, disabled, or
-suspended by Away. The deadline survives a Home Assistant restart. Disabling the
-schedule, entering Away for an included schedule, or saving changes to the entity
-list or Start/Stop settings ends the run. To remove the button, select **Off** in
-the **Manual Activation** dialog, then **Apply** and **Save**.
+Click the lightning bolt. If asked, choose a duration and select **Activate**.
+The button turns green and shows the time remaining. Click it again to run
+the Stop actions early. Otherwise they run when the countdown ends.
+
+- A schedule that is already active, disabled or paused by Away cannot start a manual run.
+- The next scheduled Start or Stop for that schedule takes over. The countdown survives a Home Assistant restart.
+- Disabling the schedule, entering Away for an included schedule, turning off **Manual Activation** or saving changes to its entities or their Start or Stop values ends the run. Changing the default duration affects future runs only.
+
+From version 2.2.4, regular users can start and stop a manual run if they can
+read and control **every entity** in the schedule. Only administrators can
+configure schedules or use **Enable** and **Disable** on the card.
 
 ## Pause schedules or bands
 
-| Control | What it does |
+### Pause a whole schedule
+
+Choose **Disable** beside the schedule name. This takes effect immediately for
+everyone. Thermostats use their setbacks. Other entities stay as they are unless
+a manual run ends and its Stop actions apply.
+
+**Enable** restores the Start values of an active recurring band. Outside a band,
+thermostats use their setbacks and other entities stay unchanged. Groups and
+bands you disabled separately stay disabled.
+
+### Pause a sub-schedule or recurring band
+
+Open the schedule editor and choose what to pause:
+
+| To pause | Choose |
 | --- | --- |
-| **Schedule Enable/Disable** | Immediate. Disable pauses scheduled transitions and applies climate setback. If a manual run is active, its Stop settings also apply. |
-| **Sub-schedule Disable** | Pauses a day group's bands permanently or until a chosen time. Apply, then Save. |
-| **Recurring Band status** | Disables only that shared band, permanently or until a chosen time. Apply, then Save. |
-| **Away** | Pauses participating schedules now, indefinitely or until an automatic return. Excluded schedules continue. |
+| A day group | **Disable** beside the group list, then **Disabled permanently** or **Disabled until…** under **Sub-schedule status**. |
+| One recurring band | Open the band and set **Band status** to **Disabled**. Under **Disable for**, choose **Permanent** or **Until…**. |
 
-### Disable a whole schedule
+For a timed pause, enter **Re-enable date and time**. Choose **Apply**, then **Save**.
 
-Use **Disable** beside the schedule name in view mode. This is immediate and
-shared across clients. **Enable** resumes active recurring Start settings; outside
-an active interval, it applies climate setback and leaves other devices unchanged.
+| Until you enable it | Until a date and time |
+| :---: | :---: |
+| <img src="docs/images/sub-schedule-disabled.png" alt="Disabled permanently selected" width="215"> | <img src="docs/images/sub-schedule-disabled-until.png" alt="Disabled until with a return date and time field" width="215"> |
 
-A disabled parent preserves the individual enable/disable choices of its groups
-and bands. Re-enabling it does not turn a deliberately disabled child back on.
+Pausing a group or band leaves entities as they are. Disabled days turn black
+with a red ×. The group’s bands turn grey but keep their individual settings.
 
-### Disable a sub-schedule or recurring band
+<img src="docs/images/disabled-weekdays.png" alt="Disabled days marked with red crosses" width="310">
 
-1. Open the schedule editor.
-2. For a day group, press **Disable** beside the sub-schedule dropdown. For an
-   individual recurring band, open its popup and change **Band status**.
-3. Choose permanent disabling or **Until…** and enter a re-enable date/time.
-4. Press **Apply**, then **Save** the schedule.
-
-| Permanent day-group pause | Timed day-group pause |
-| --- | --- |
-| <img src="docs/images/sub-schedule-disabled.png" alt="Sub-schedule popup set to Disabled permanently" width="280"> | <img src="docs/images/sub-schedule-disabled-until.png" alt="Sub-schedule popup with Disabled until and a re-enable date/time" width="280"> |
-
-Disabled day groups show black weekday buttons with a red ×, and their associated
-bands are greyed out without changing the bands' own enabled settings. Individually
-disabled recurring bands also stay dark grey. Disabling either leaves devices
-unchanged. Enabling or timed expiry applies Start only inside an eligible active
-recurring interval, respecting parent controls and Away.
-
-![Disabled weekdays with black buttons and red crosses](docs/images/disabled-weekdays.png)
-
-To restore a group or band manually, choose **Enable/Enabled** and Save. A timed
-disable survives restarts; if it expires during an eligible recurring interval,
-Start settings resume once and the later Stop still runs. Outside the interval,
-future transitions simply become available again.
+Use **Enable** for a group or **Band status → Enabled** for a band, then save.
+Timed pauses survive a restart. Resuming during an eligible recurring band
+applies Start once; otherwise the schedule waits for its next action.
 
 ## Away mode
 
-Away is useful for holidays or temporary absences without editing each timetable.
-The editor's **Away included/excluded** setting decides which schedules participate;
-excluded schedules keep running normally.
+Use **Away** for a holiday or a temporary absence. Schedules marked **Away included**
+participate by default. Those marked **Away excluded** continue as usual.
 
-1. Press **Away** in the header.
-2. Choose **Now** for indefinite Away, or **Until…** for an automatic return.
-3. If timed, enter the return date/time in **Home Assistant's timezone**.
-4. Press **Enable Away**. Later, reopen the popup to update it or turn Away off.
+1. Choose **Away** in the header.
+2. Choose **Now** to stay away until you turn it off, or **Until…** and enter **Return date and time** in Home Assistant’s time zone.
+3. Choose **Enable Away**. Reopen the dialog to **Update Away** or **Turn Away off**.
 
-Away applies setback to participating thermostats. Non-climate devices are left
-unchanged unless Away ends an **Activate Now** run and applies its Stop settings.
-Returning resumes currently active **recurring** routines, without
-replaying one-off Starts. A one-off that already started retains its Stop cleanup.
+Away applies participating thermostats’ setbacks. Other entities keep their
+states unless Away ends a manual run. On return, active recurring bands resume
+without replaying one-off Starts. A one-off that started still needs its Stop.
 
-The Away switch and header control operate the same saved flag. Timed returns
-survive restarts. Away is immediate and independent of the editor: cancelling an
-open schedule draft does not undo an Away toggle.
+If a thermostat has several setbacks, Away uses the active schedule’s setback.
+If several participating schedules are active, the last in the order they run
+wins. If none is active, the last participant wins. That choice survives a restart.
+Editing the chosen setback updates
+the Away value; rearranging the display does not.
 
-If a thermostat has different setbacks in several participating schedules, Away
-captures the active schedule's setback when it starts. Ties use the existing
-execution order; if none is active, the last participating schedule supplies it.
-That value survives calendar changes and restarts. Editing the selected setback
-updates the Away target; editing another independent setback does not. Moving
-rows with ↑ / ↓ never changes this selection order.
+> [!NOTE]
+> The header button and the **Away** switch control the same setting. It takes effect immediately. Cancelling a schedule edit does not undo it.
 
 ## Categories, filters and day previews
 
-Use **Category** while editing to assign an existing category, create a new one,
-or leave the schedule **Unassigned**. Apply and Save it. Categories become
-collapsible groups; **Hide all / Show all** controls them together. Their running
-counts reflect timetable activity, not whether a thermostat reports heating.
+In the editor, choose **Category**, pick a name, select **Create new category…**
+or leave the schedule **Unassigned**. Choose **Apply**, then **Save**.
 
-<img src="docs/images/schedule-category.png" alt="Schedule category popup with Heating selected" width="280">
+<img src="docs/images/schedule-category.png" alt="Heating selected in Schedule category" width="218">
 
-The header's **Filter** popup can narrow the view by category, HA area, floor and
-active/inactive status. For example, choose *Heating*, *Downstairs* and *Active now*
-to see currently active heating schedules with a matching downstairs device.
-Multiple choices within a filter group are combined; different groups narrow the
-result together. Leave unrelated groups on **Select all**.
+Open or close each category separately, or use **Hide all** and **Show all**.
+The active count shows which schedules are in a time band, not which thermostats
+are heating.
 
-Press **Apply** to change the view or **Cancel** to leave it alone. A green Filter
-button and red **×** identify an active filter; × clears it. Filtering and
-collapsing only affect your view, not scheduling or device settings.
+Use **Filter** to combine categories, areas, floors and **Running now**. For
+example, choose *Heating*, *Downstairs* and **Active now**. Selecting two areas
+shows either area. Leave other groups on **Select all**. Choose **Apply** to
+filter the view or the red **×** beside the green **Filter** button to clear it.
 
-![Weekday preview badges showing current grouped days and other scheduled days](docs/images/weekday-preview.png)
+<img src="docs/images/weekday-preview.png" alt="Today’s group in light green, other scheduled days in grey" width="305">
 
-In view mode, today's group is light green and other scheduled days are grey.
-Tap a grey weekday to preview its timetable as a dotted overlay without changing
-devices. Tap today's group, the same previewed day, the background or Escape to
-return. The preview also closes after ten seconds. The numbered/name badge beside
-the days opens a chooser for other sub-schedules.
+Tap a grey day to see its bands as a dotted outline. The numbered badge beside
+the days also lets you choose a group. Tap the same day, today’s group or the
+background, or press **Escape** to return. The preview closes after ten seconds.
+It never changes the schedule or runs an action.
 
 ## Automation controls
 
-Schedules, sub-schedules and recurring bands expose native **Disabled** switches:
-**on = disabled; off = enabled**. Find their entity IDs under
-**Settings → Devices & services → Entities**.
+Find the scheduler’s entities under **Settings → Devices & services → Entities**.
+Each schedule device groups its read-only **Active** sensor with a **Disabled**
+switch. Sub-schedules and recurring bands have their own **Disabled** switches.
+A separate **Visual Scheduler** device contains the **Away** switch.
 
-Each schedule device groups its read-only **Active** sensor with its **Disabled**
-switch. A separate **Visual Scheduler** device contains the global **Away**
-switch. These native entities work independently of the dashboard card.
+<img src="docs/images/schedule-device-groups.png" alt="Bedroom and Guest Bedroom schedule devices with their Everyday sub-schedules" width="450">
 
-Schedules and their sub-schedules are grouped as parent/child devices on HA 2026.9+:
+Home Assistant 2026.9 and later can group sub-schedules under their schedule
+devices. Earlier versions list them separately. Existing entity IDs and your
+custom names are retained.
 
-![Home Assistant device hierarchy showing Bedroom and Guest Bedroom schedules with their Everyday sub-schedules](docs/images/schedule-device-hierarchy.png)
+### Use a switch
 
-Earlier supported HA versions use flat service devices. Existing entity IDs and
-user customisations are retained. To disable a schedule from an automation:
+For a **Disabled** switch, **on** means disabled. To pause a schedule from an
+automation, replace this example with the actual entity ID:
 
 ```yaml
 action: switch.turn_on
@@ -447,11 +413,12 @@ target:
   entity_id: switch.schedule_manager_schedule1_disabled
 ```
 
-Use your actual entity ID; the example name is illustrative. `switch.turn_off`
-enables that Disabled control. The separate `switch.scheduling_manager_away` works
-normally: on enters Away and off returns.
+Use `switch.turn_off` to enable it again. The separate
+`switch.scheduling_manager_away` works the usual way: on enters Away and off returns.
 
-You can also discover and set boolean control paths through HA actions:
+### Use an action
+
+To find the available controls, ask Home Assistant for their paths:
 
 ```yaml
 action: scheduling_manager.get_disabled
@@ -459,7 +426,7 @@ data: {}
 response_variable: schedule_controls
 ```
 
-The response lists current paths. To set one:
+Use a returned path in place of this example:
 
 ```yaml
 action: scheduling_manager.set_disabled
@@ -468,89 +435,60 @@ data:
   disabled: true
 ```
 
-Use a discovered path rather than assuming a name. `disabled: false` enables the
-control and cancels its timed disable; parent gates and Away still apply. Each
-record also provides an immutable UUID path for references that must survive
-renaming. One-offs are excluded from individual disable controls.
-
-Schedules additionally expose read-only activity `binary_sensor` entities with
-saved timetable attributes and their next transition. For path formats, permissions,
-UUID-stable references and more examples, see the
-[API reference](API.md#programmatic-disabled-controls-added-in-1110).
+`disabled: false` clears a timed pause too. The schedule, group and Away settings
+still apply. Use `immutable_path` if the reference must survive a rename. One-offs
+have no individual switch or path. For schedule details and the next scheduled
+change, see the **Active** sensor and the [API reference](API.md#programmatic-disabled-controls-added-in-1110).
 
 ## Good to know
 
-- **Manual changes last until the next relevant transition.** There is no
-  continuous enforcement loop. If schedules share an entity, the last command wins.
-- **Thermostats use temperature commands only.** HVAC modes and presets are not
-  changed. Start targets and Stop setbacks are per schedule; setback sharing is opt-in.
-- **Other writable entities** use their real HA actions and advertised options:
-  switches/lights, covers, selects, numbers, text, date/time values and more.
-  Read-only and unsupported devices are excluded.
-- **23:59 as Stop means following midnight.** A band cannot wrap midnight; use
-  separate daily bands for an overnight routine.
-- **Restart recovery keeps the latest required state**, rather than replaying
-  every missed transition. Service acceptance is not proof of physical delivery.
-- **Stale drafts are retained, not overwritten.** If another save or automatic
-  expiry changes the revision, cancel and reopen before saving your edits.
+- If schedules share an entity, the last action wins. A later Stop can override another band’s Start.
+- A thermostat must accept a single target temperature. Visual Scheduler changes the target only, leaving modes and presets alone.
+- **No Schedule** and groups without bands send no actions. Midnight alone does not trigger a Stop.
+- Times follow Home Assistant’s time zone. [The user guide](docs/USER_GUIDE.md#execution-and-recovery) covers clock changes, manual adjustments and failed actions.
 
-### Supported devices
+### Supported entities
 
-Alongside single-target thermostats, the picker supports writable entities whose
-HA integrations advertise suitable actions and values:
-
-| Device/value type | Examples |
+| What you can set | Examples |
 | --- | --- |
-| ON/OFF devices | Lights, switches, input booleans, supported fans and humidifiers |
-| Position/security states | Covers, valves, locks and supported alarm choices |
+| On or off | Lights, switches, input booleans, supported fans and humidifiers |
+| Open, close, lock or arm | Covers, valves, locks and supported alarm settings |
 | Options and modes | Selects, input selects and water heaters |
-| Numeric, text and date/time values | Numbers, helpers and supported value editors |
-| Playback, activity and timers | Supported media players, vacuums, mowers and timers |
+| Numbers, text, dates and times | Number, text and date/time helpers |
+| Playback and activity | Supported media players, vacuums, lawn mowers and timers |
 
-Available choices depend on the device's actual capabilities. Read-only sensors,
-unsupported setters and the manager's own controls are excluded. See the
-[full device table](docs/USER_GUIDE.md#other-writable-entities) for details.
+The choices depend on the actions Home Assistant offers for each entity.
+Read-only sensors and the scheduler’s own controls are excluded.
+[Full list of supported actions](docs/USER_GUIDE.md#other-writable-entities).
 
 ## Troubleshooting and recovery
 
-**Card not appearing or showing an older layout?** After updating, restart HA,
-then refresh the browser or reopen the companion app. Check for obsolete
-scheduler-only `/local/` resources if moving from an older manual installation.
+**Card missing or out of date?** Follow the update’s restart instructions, then
+refresh the browser or reopen the app. Check for obsolete scheduler card resources
+under `/local/` if you previously installed the card manually.
 
-**Save is disabled or rejected?** Check that the schedule has a name, a supported
-device and selected weekdays in every retained group. Read the inline validation
-message. If saved state changed elsewhere, cancel and reopen the retained draft
-before trying again.
+**Can’t save?** Check the message in the editor, including the name, entity values
+and days in every group. If someone else saved a change or a one-off expired,
+your draft stays open. Note your edits, cancel and reopen the latest schedule.
 
-**A device did not change?** Check the schedule, sub-schedule, recurring-band and
-Away gates, then inspect runtime status and HA integration diagnostics. Devices
-can become unavailable or stop advertising a previously supported action/value.
-There is no periodic enforcement loop; recovery or a later transition can retry
-the latest pending command.
+**An entity didn’t change?** Check the schedule, group, band and Away settings.
+Check availability and the integration diagnostics. An action waiting for an
+unavailable entity can be retried when it returns. Home Assistant accepting an
+action does not guarantee the physical result.
 
-**What happens after a restart?** Saved schedules and pending work are recovered.
-If no transition was missed, the manager does not reassert settings. Missed events
-are reduced to the latest required state rather than replaying a sequence of old
-Starts and Stops. Times use HA's timezone, including its DST handling.
-
-**Removing Visual Scheduler:** delete its entry under **Settings → Devices &
-services**, remove the dashboard card and uninstall in Marketplace (or HACS on
-older HA versions). Scheduling stops
-without changing device settings. Saved schedules are retained if you later add
-the integration again; permanent data removal is described in
-[removal and recovery](HA_STANDARDS.md#removal-and-recovery).
+**Removing Visual Scheduler?** Delete the integration entry under **Settings →
+Devices & services**, remove the dashboard card and uninstall via Marketplace or
+HACS. Scheduling stops without changing the controlled entities. Saved schedules
+are retained if you add the integration again. See [removal and recovery](HA_STANDARDS.md#removal-and-recovery).
 
 ## Guides and project information
 
-- [User guide](docs/USER_GUIDE.md): editing, supported devices, pausing and troubleshooting.
-- [One-off specification](docs/ONE_OFF_BANDS.md): execution, time edits and restart recovery.
-- [API reference](API.md): authenticated commands and automation paths.
-- [Test results](TEST_RESULTS.md) · [HA standards and removal/recovery](HA_STANDARDS.md).
-- [Development](docs/DEVELOPMENT.md) · [Releases](https://github.com/flatsheep/scheduling-manager/releases).
+[User guide](docs/USER_GUIDE.md) · [One-off bands](docs/ONE_OFF_BANDS.md) · [API reference](API.md) · [Home Assistant standards](HA_STANDARDS.md) · [Development](docs/DEVELOPMENT.md) · [Test results](TEST_RESULTS.md) · [Releases](https://github.com/flatsheep/scheduling-manager/releases)
 
-This integration was **vibecoded** with substantial AI assistance using **OpenCode**,
-with requirements, design and behaviour directed by the maintainer. Verification
-includes automated tests and use in a real Home Assistant installation.
+Visual Scheduler was developed using AI-assisted software engineering with **OpenCode**.
+The maintainer defined the design, functionality and intended behaviour, and directed
+its testing and refinement.
 
-Licensed under **GNU GPL v3.0**. See [LICENSE](LICENSE) and
-[third-party notices](THIRD_PARTY_NOTICES.md).
+Requires **Home Assistant 2026.7 or newer**. See [verified Home Assistant versions](TEST_RESULTS.md).
+
+Licensed under **GNU GPL v3.0**. See [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md).

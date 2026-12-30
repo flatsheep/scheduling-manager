@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ha: ["2026.7.0", "2026.8.1", "2026.9.4", "2026.10.1", "2026.11.0"]
+        ha: ["2026.7.0", "2026.8.1", "2026.9.4", "2026.10.1", "2026.11.0", "2026.12.1", "2026.12.2"]
     steps:
       - uses: actions/checkout@v4
       - name: Build isolated development image
@@ -57,9 +57,10 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - run: npm run build
       - name: Check committed HACS bundle and notices match the source build
-        run: git diff --exit-code -- ../dist ../custom_components/scheduling_manager/www ../custom_components/scheduling_manager/LICENSE ../custom_components/scheduling_manager/THIRD_PARTY_NOTICES.md
+        run: python ../tools/package.py --check
       - run: npm test
       - run: npm run test:browser -- --workers=2
+      - run: npm run test:browser -- --browser=webkit --workers=1

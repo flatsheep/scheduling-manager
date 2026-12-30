@@ -1,5 +1,6 @@
 """Bundled frontend versioning and idempotent, narrowly owned registration."""
 
+from hashlib import sha256
 import json
 from pathlib import Path
 import tempfile
@@ -33,7 +34,10 @@ class FrontendTests(unittest.IsolatedAsyncioTestCase):
         root = Path(__file__).resolve().parents[1]
         component = root / 'custom_components/scheduling_manager'
         self.assertEqual(CARD_VERSION, json.loads((root / 'frontend/package.json').read_text())['version'])
-        self.assertEqual((component / 'www/scheduling-manager-card.js').read_bytes(),
-                         (root / 'dist/scheduling-manager-card.js').read_bytes())
+        card = (component / 'www/scheduling-manager-card.js').read_bytes()
+        loader = (component / 'www/scheduling-manager-loader.js').read_bytes()
+        self.assertEqual(card, (root / 'dist/scheduling-manager-card.js').read_bytes())
+        self.assertIn(f"./scheduling-manager-card.js?v={CARD_VERSION}-{sha256(card).hexdigest()[:12]}'", loader.decode())
+        self.assertEqual(CARD_URL, f'/scheduling_manager/scheduling-manager-loader.js?v={CARD_VERSION}-{sha256(loader).hexdigest()[:12]}')
         for name in ('LICENSE', 'THIRD_PARTY_NOTICES.md'):
             self.assertEqual((root / name).read_bytes(), (component / name).read_bytes())

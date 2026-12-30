@@ -21,6 +21,159 @@ from custom_components.scheduling_manager.config_flow import SchedulingManagerFl
 
 
 class LifecycleTests(unittest.IsolatedAsyncioTestCase):
+    async def test_cancel_during_real_commit_waits_for_generation(self):
+        import asyncio
+        from homeassistant.helpers.storage import Store
+        from test_backend import fixture
+
+        manager = Manager(self.hass)
+        await manager.start()
+        self.hass.states.async_set('climate.kitchen', 'heat', {'supported_features': 1, 'temperature': 17})
+        section, settings = fixture()
+        started, release = asyncio.Event(), asyncio.Event()
+        original = Store._async_write_data
+
+        async def wait(store, data):
+            if store is manager.store:
+                started.set()
+                await release.wait()
+            await original(store, data)
+
+        try:
+            with patch.object(Store, '_async_write_data', new=wait):
+                task = asyncio.create_task(manager.save_section(0, 'upsert', section['id'], section, settings))
+                async with asyncio.timeout(3):
+                    await started.wait()
+                    task.cancel()
+                    await asyncio.sleep(0)
+                    self.assertTrue(manager.lock.locked())
+                    release.set()
+                    with self.assertRaises(asyncio.CancelledError):
+                        await task
+            self.assertEqual(manager.snapshot, await Store(self.hass, 1, DOMAIN).async_load())
+            self.assertEqual(manager.model['revision'], 1)
+        finally:
+            release.set()
+            await manager.stop()
+
+    async def test_disabled_sensor_deletion_and_reenable(self):
+        from test_backend import fixture
+        await async_setup_component(self.hass, 'climate', {})
+        entry = ConfigEntry(domain=DOMAIN, title='Scheduler', data={}, options={}, source=SOURCE_USER,
+                            unique_id=DOMAIN, version=1, minor_version=1, discovery_keys={}, subentries_data=[])
+        await self.hass.config_entries.async_add(entry)
+        await self.hass.async_block_till_done()
+        registry = er.async_get(self.hass)
+        ids = []
+        for i in range(5):
+            section, settings = fixture()
+            section['name'] = f'Sensor {i}'
+            eid = f'climate.audit_{i}'
+            next(iter(settings.values()))['entity_id'] = eid
+            self.hass.states.async_set(eid, 'heat', {'supported_features': 1, 'temperature': 17})
+            await entry.runtime_data.save_section(i, 'upsert', section['id'], section, settings)
+            await self.hass.async_block_till_done()
+            ids.append(registry.async_get_entity_id('binary_sensor', DOMAIN, f'{DOMAIN}_{section["id"]}'))
+        for eid in ids[::2]:
+            registry.async_update_entity(eid, disabled_by=er.RegistryEntryDisabler.USER)
+        await self.hass.config_entries.async_reload(entry.entry_id)
+        await self.hass.async_block_till_done()
+        await entry.runtime_data.save_section(5, 'delete', section['id'])
+        await self.hass.async_block_till_done()
+        self.assertIsNone(registry.async_get(ids[-1]))
+        registry.async_update_entity(ids[2], disabled_by=None)
+        await self.hass.config_entries.async_reload(entry.entry_id)
+        await self.hass.async_block_till_done()
+        self.assertIsNone(self.hass.states.get(ids[0]))
+        for eid in ids[1:4]:
+            self.assertIn(self.hass.states.get(eid).state, ('on', 'off'))
+
+    async def test_swallowed_write_and_replaced_registry_target(self):
+        from datetime import timedelta
+        from homeassistant.helpers.storage import Store, WriteError
+        from test_backend import NOW, fixture
+
+        h = self.hass
+        await async_setup_component(h, 'climate', {})
+        calls = []
+
+        async def command(call):
+            calls.append(call.data['temperature'])
+
+        h.services.async_register('climate', 'set_temperature', command)
+        registry = er.async_get(h)
+        old = registry.async_get_or_create('climate', 'example', 'old', suggested_object_id='kitchen')
+        attrs = dict(supported_features=1, min_temp=7, max_temp=35, temperature=17)
+        h.states.async_set(old.entity_id, 'heat', attrs)
+        entry = ConfigEntry(domain=DOMAIN, title='Scheduler', data={}, options={}, source=SOURCE_USER,
+                            unique_id=DOMAIN, version=1, minor_version=1, discovery_keys={}, subentries_data=[])
+        now = NOW + timedelta(days=700)
+        with patch('custom_components.scheduling_manager.scheduler.dt_util.utcnow', side_effect=lambda: now):
+            await h.config_entries.async_add(entry)
+            await h.async_block_till_done()
+            manager = entry.runtime_data
+            section, settings = fixture()
+            key = next(iter(settings))
+            await manager.save_section(0, 'upsert', section['id'], section, settings)
+            await h.async_block_till_done()
+            before = deepcopy(manager.snapshot)
+            now = now.replace(hour=12)
+            with patch.object(Store, '_async_write_data', side_effect=WriteError('marker')):
+                await manager.tick()
+            self.assertTrue(manager.storage_error)
+            self.assertEqual(manager.snapshot, before)
+            self.assertEqual(await Store(h, 1, DOMAIN).async_load(), before)
+            self.assertFalse(calls)
+            await h.config_entries.async_reload(entry.entry_id)
+            await h.async_block_till_done()
+            self.assertEqual(calls, [21])
+            registry.async_remove(old.entity_id)
+            h.states.async_remove(old.entity_id)
+            await h.async_block_till_done()
+            new = registry.async_get_or_create('climate', 'example', 'new', suggested_object_id='kitchen')
+            self.assertEqual(new.entity_id, old.entity_id)
+            self.assertNotEqual(new.id, old.id)
+            h.states.async_set(new.entity_id, 'heat', attrs)
+            sensor = registry.async_get_entity_id('binary_sensor', DOMAIN, f'{DOMAIN}_{section["id"]}')
+            registry.async_update_entity(sensor, disabled_by=er.RegistryEntryDisabler.USER)
+            await h.async_block_till_done()
+            await h.config_entries.async_reload(entry.entry_id)
+            await h.async_block_till_done()
+            self.assertIsNone(h.states.get(sensor))
+            now = now.replace(hour=16)
+            await entry.runtime_data.tick()
+            await h.async_block_till_done()
+            self.assertEqual(calls, [21])
+            runtime = (await Store(h, 1, DOMAIN).async_load())['runtime']
+            self.assertEqual(runtime['errors'][key]['message'], 'identity_changed')
+            self.assertEqual(runtime['pending'][key]['temperature']['value'], 13)
+            from custom_components.scheduling_manager.websocket_api import rebind, visible
+            from types import SimpleNamespace
+            from unittest.mock import Mock
+
+            manager = entry.runtime_data
+            viewer = SimpleNamespace(is_admin=False, permissions=SimpleNamespace(check_entity=lambda *_: True))
+            self.assertEqual(visible(manager, viewer)['model']['schedules'], [])
+            connection = SimpleNamespace(user=viewer, send_result=Mock(), send_error=Mock())
+            msg = {'id': 5, 'expected_revision': manager.model['revision'], 'entity_key': key,
+                   'replacement_id': new.id}
+            await rebind.__wrapped__(h, connection, msg)
+            self.assertEqual(connection.send_error.call_args.args[1], 'unauthorized')
+            viewer.is_admin = True
+            await rebind.__wrapped__(h, connection, msg)
+            connection.send_result.assert_called_once()
+            self.assertEqual(calls, [21])
+            self.assertEqual(next(iter(manager.model['entity_settings'].values()))['registry_id'], new.id)
+            await h.config_entries.async_reload(entry.entry_id)
+            await h.async_block_till_done()
+            manager = entry.runtime_data
+            self.assertEqual(manager.snapshot['runtime']['pending'][key]['removed_setting']['registry_id'], old.id)
+            self.assertEqual(calls, [21])
+            now = now + timedelta(days=7, hours=-4)
+            await manager.tick()
+            self.assertEqual(calls, [21, 21])
+            self.assertIn(key, manager.snapshot['runtime']['pending'])
+
     async def test_one_off_never_registers_native_disabled_switch(self):
         from test_backend import NOW, fixture
 
@@ -125,8 +278,9 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(activity_entry.device_id, registry.async_get(disabled_id).device_id)
             self.assertEqual(sensor.attributes['friendly_name'], 'Downstairs Active')
             self.assertEqual(sensor.attributes['schedule_id'], section['id'])
-            self.assertEqual(sensor.attributes['members'][0]['entity_id'], 'climate.kitchen')
-            self.assertEqual(sensor.attributes['sub_schedules'][0]['days'], ['monday'])
+            self.assertNotIn('members', sensor.attributes)
+            self.assertNotIn('sub_schedules', sensor.attributes)
+            self.assertNotIn('climate.kitchen', str(sensor.attributes))
             self.assertEqual(sensor.attributes['next_transition']['endpoint'], 'end')
             section['category'] = 'Ground floor'
             await entry.runtime_data.save_section(1, 'upsert', section['id'], section, settings)
@@ -193,6 +347,30 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
             await self.hass.async_block_till_done()
             self.assertEqual(calls, [21])
             self.assertEqual(self.hass.states.get(child.entity_id).state, 'off')
+
+    async def test_native_localized_band_switch_updates_on_retime(self):
+        from test_backend import NOW, fixture
+
+        self.hass.config.language = 'fr'
+        await async_setup_component(self.hass, 'climate', {})
+        entry = ConfigEntry(domain=DOMAIN, title='Visual Scheduler', data={}, options={}, source=SOURCE_USER,
+                            unique_id=DOMAIN, version=1, minor_version=1, discovery_keys={}, subentries_data=[])
+        await self.hass.config_entries.async_add(entry)
+        self.hass.states.async_set('climate.kitchen', 'heat', {'supported_features': 1, 'temperature': 20})
+        section, settings = fixture()
+        band = section['sub_schedules'][0]['bands'][0]
+        band['start_dynamic'] = {'event': 'sunrise', 'offset': 15}
+        with patch('custom_components.scheduling_manager.scheduler.dt_util.utcnow', return_value=NOW):
+            await entry.runtime_data.save_section(0, 'upsert', section['id'], section, settings)
+            await self.hass.async_block_till_done()
+            state = next(s for s in self.hass.states.async_all('switch') if s.attributes.get('kind') == 'band')
+            self.assertIn('Lever du soleil +15', state.attributes['friendly_name'])
+            self.assertIn('16:00', state.attributes['friendly_name'])
+            self.assertIn('sunrise-plus-15', state.attributes['path'])
+            band['end_minute'] = 1020
+            await entry.runtime_data.save_section(1, 'upsert', section['id'], section, settings)
+            await self.hass.async_block_till_done()
+            self.assertIn('17:00', self.hass.states.get(state.entity_id).attributes['friendly_name'])
 
     async def test_control_paths_rename_without_entity_identity_changes_and_delete_cleanly(self):
         from copy import deepcopy

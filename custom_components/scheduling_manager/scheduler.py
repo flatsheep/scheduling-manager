@@ -1,13 +1,14 @@
-"""Serialized, journalled transition scheduler. No thermostat ownership loop."""
+"""Serialized, journalled transitions and event-driven schedule enforcement."""
 import asyncio
 from collections import deque
 from collections.abc import Callable
 from copy import deepcopy
-from datetime import date, timedelta, tzinfo
+from datetime import date, datetime, time, timedelta, tzinfo
 import logging
 from typing import Any
+from uuid import uuid4
 
-from homeassistant.core import Context, HomeAssistant, callback
+from homeassistant.core import Context, CoreState, HomeAssistant, callback
 from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -16,18 +17,19 @@ from homeassistant.helpers.importlib import async_import_module
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .capabilities import read_capabilities, cache_valid
+from .capabilities import bound, read_capabilities, cache_valid
 from .actions import state_action
-from .const import DOMAIN, SIGNAL, VERSION
+from .const import DOMAIN, SIGNAL, SIGNAL_ACTIVITY, SIGNAL_CONTROLS, VERSION
 from .events import band_active, compile_events, section_active, wall_instant
 from .bands import band_disabled
 from .controls import control_states, matches_path
 from .dynamic import SOLAR_EVENTS, SolarTimes
-from .storage import inspect_store
-from . import one_off
+from .storage import commit, inspect_store
+from . import admission, one_off
 from .setbacks import setback, prepare_members, initialise_pools
 from .ordering import place as place_display
 from .validation import Invalid, activation_minutes, away_time, identifier, require, temperature, validate
+from .validation import POLICIES, policy, validate_policy
 
 _LOGGER = logging.getLogger(__name__)
 UNTIL_UNSET = object()
@@ -56,6 +58,14 @@ def record_value(record):
     return record.get("temperature", record.get("state"))
 
 
+def target_changed(eid, old, new):
+    if not old or not new:
+        return False
+    if eid.startswith("climate."):
+        return old.attributes.get("temperature") != new.attributes.get("temperature")
+    return old.state != new.state
+
+
 def member_unit(member, endpoint):
     return member.get(endpoint + "_unit")
 
@@ -68,7 +78,8 @@ def execution_section(section):
                          for member in section["entities"]],
             "enabled": section.get("enabled", True),
             "away_enabled": section.get("away_enabled", True),
-            "sub_schedules": [{**{field: sub[field] for field in ("id", "days", "bands")},
+            "sub_schedules": [{"id": sub["id"], "days": sub["days"],
+                               "bands": [{k: v for k, v in band.items() if k not in POLICIES} for band in sub["bands"]],
                                "enabled": sub.get("enabled", True), "disabled_until": sub.get("disabled_until")}
                                for sub in section["sub_schedules"]]}
 
@@ -80,8 +91,9 @@ def execution_setting(model, key):
 def initial(now, zone):
     return {
         "schema_version": VERSION,
-        "model": {"revision": 0, "away": False, "entity_settings": {}, "schedules": []},
-        "runtime": {"cursor": now.isoformat(), "zone": zone, "sequence": 0,
+        "model": {"revision": 0, "away": False, "entity_settings": {}, "schedules": [],
+                  "enforcement": "flexible", "recovery": "enabled"},
+        "runtime": {"cursor": now.isoformat(), "zone": zone, "sequence": 0, "owners": {},
                     "normal": {}, "pre_away": {}, "away_logical": {}, "pending": {}, "errors": {}, "away_targets": {}},
         "capabilities": {},
     }
@@ -90,12 +102,13 @@ def initial(now, zone):
 class Manager:
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
-        self.store: Store[dict[str, Any]] = Store(hass, VERSION, DOMAIN)
+        self.store: Store[dict[str, Any]] = Store(hass, VERSION, DOMAIN, atomic_writes=True, serialize_in_event_loop=False)
         self.lock = asyncio.Lock()
         self.snapshot: dict[str, Any] = {}
         self.cancel_timer: Callable[[], None] | None = None
         self.unsubscribers: list[Callable[[], None]] = []
         self.closed = False
+        self.ready = True
         self.generation = 0
         self.storage_error: str | None = None
         self.command_contexts: deque[str] = deque(maxlen=512)
@@ -108,18 +121,38 @@ class Manager:
         self._index_signature: tuple[tuple[str, str], ...] | None = None
         self._notification: asyncio.Handle | None = None
         self._dispatch_task: asyncio.Task | None = None
+        self._started_at: datetime | None = None
+        self._dirty: dict[str, dict] = {}
+        self._state_task: asyncio.Task | None = None
+        self._recovering: set[str] = set()
+        self._environment_task: asyncio.Task | None = None
+        self._environment_dirty = False
+        self._delivering = False
+        self._followup: dict[str, int] = {}
+        self._workers: set[asyncio.Task] = set()
+        self._uncommitted_results: dict[str, tuple] = {}
+        self._feedback: dict[str, deque] = {}
+        self._feedback_owner: dict[str, int] = {}
+        self._retries: dict[str, asyncio.TimerHandle] = {}
+        self.sections: dict[str, dict] = {}
+        self.broadcast: dict | None = None
+        self._published: tuple | None = None
+        self._activity_due = False
 
     @property
     def model(self) -> dict[str, Any]:
         return self.snapshot["model"]
 
     async def start(self) -> None:
+        self._started_at = dt_util.utcnow()
         # HA's solar helper imports Astral lazily. Load it in HA's import executor
         # before the first synchronous calculation on the event loop.
         await async_import_module(self.hass, "astral.sun")
         if isinstance(self.store, Store):
-            await self.hass.async_add_executor_job(inspect_store, self.store.path)
+            disk = await self.hass.async_add_executor_job(inspect_store, self.store.path)
         stored = await self.store.async_load()
+        if isinstance(self.store, Store) and stored != disk:
+            raise OSError("Inconsistent storage snapshot")
         self.snapshot = stored if stored is not None else initial(dt_util.utcnow(), self.hass.config.time_zone)
         require(self.snapshot.get("schema_version") == VERSION, "storage", "Unsupported schema version")
         require(isinstance(self.snapshot.get("runtime"), dict), "storage", "Invalid runtime journal")
@@ -137,9 +170,17 @@ class Manager:
             canonical["revision"] += 1
         migrated = canonical != self.model or "away_targets" not in self.snapshot["runtime"]
         self.snapshot["model"] = canonical
-        self.snapshot["capabilities"] = cache_valid(current, cached, entity_ids)
+        # A reused name must not replace the saved validation metadata. Otherwise
+        # changed limits on the replacement can make the next boot impossible.
+        trusted = {s["entity_id"] for s in canonical["entity_settings"].values() if bound(self.hass, s)}
+        self.snapshot["capabilities"] = cache_valid({k: v for k, v in current.items() if k in trusted}, cached, entity_ids)
         runtime = self.snapshot["runtime"]
         runtime.setdefault("away_targets", {})
+        owners = runtime.setdefault("owners", {})
+        require(isinstance(owners, dict) and all(
+            isinstance(owner, dict) and type(owner.get("sequence")) is int
+            and all(isinstance(owner.get(field), str) for field in ("source", "band_id", "day"))
+            for owner in owners.values()), "storage.owners", "Invalid ownership journal")
         activations = runtime.get("activations", {})
         require(isinstance(activations, dict), "storage.activations", "Invalid activation journal")
         for deadline in activations.values():
@@ -164,11 +205,27 @@ class Manager:
             self._ensure_away_targets(candidate, dt_util.utcnow())
             if migrated or candidate != self.snapshot:
                 await self._persist(candidate)
+        if self.ready:
+            await self.recover()
+
+    async def recover(self):
+        if self.closed or not self.ready:
+            return
+        runtime = self.snapshot["runtime"]
+        # Only reconcile already delivered Starts. A catch-up or pending retry
+        # below must not be duplicated while HA waits for the device to report.
+        delivered = {key: record["sequence"] for key, record in runtime["owners"].items() if key not in runtime["pending"]}
         await self.tick()
         async with self.lock:
+            if self.closed or not self.ready or self.storage_error:
+                return
             caps = self.capabilities(set(self.entity_keys))
             available = {key for eid, keys in self.entity_keys.items() if caps.get(eid, {}).get("available") for key in keys}
-            await self._drain(available)
+            retry = {key for key in available if key in runtime["errors"] and key in runtime["pending"]
+                     and self.snapshot["runtime"]["pending"].get(key, {}).get("sequence") == runtime["pending"][key]["sequence"]}
+            await self._drain(retry)
+            for key, sequence in delivered.items():
+                await self._enforce(key, sequence)
 
     async def stop(self) -> None:
         self.closed = True
@@ -181,7 +238,14 @@ class Manager:
         for unsub in self.unsubscribers:
             unsub()
         self.unsubscribers.clear()
-        # A dispatch already holding the lock completes before unload returns.
+        self._dirty.clear()
+        for handle in self._retries.values():
+            handle.cancel()
+        self._retries.clear()
+        # Stop accepting work before waiting for already handed-off HA services.
+        workers = tuple(self._workers)
+        if workers and asyncio.current_task() not in workers:
+            await asyncio.gather(*workers, return_exceptions=True)
         async with self.lock:
             pass
 
@@ -192,7 +256,7 @@ class Manager:
         for _, _, band in one_off.bands(self.model):
             run = band.get("one_off_run")
             event = next((e for e in upcoming if e.band_id == band["id"]), None)
-            one_off_status[band["id"]] = {"status": ("Stop pending" if run.get("end_recorded") else "Running") if run else "Waiting",
+            one_off_status[band["id"]] = {"status": ("Skipped" if run.get("skipped") else "Stop pending" if run.get("end_recorded") else "Running") if run else "Waiting",
                                          "start": run["start"] if run else event.one_off["start"] if event else None,
                                          "end": run["end"] if run else event.one_off["end"] if event else None}
         today = now.astimezone(self.zone).date()
@@ -204,9 +268,17 @@ class Manager:
                 "active_schedules": {section["id"]: not away_for(self.model, section) and
                                       section_active(section, self.zone, now, self.solar)
                                      for section in self.model["schedules"]},
-                 "status": deepcopy(self.snapshot["runtime"]["errors"]),
+                 "status": self._public_errors(),
                  "applying": any(key not in self.snapshot["runtime"]["errors"] for key in self.snapshot["runtime"]["pending"]),
-                  "storage_error": self.storage_error}
+                  "storage_error": "storage_unavailable" if self.storage_error else None}
+
+    def _public_errors(self):
+        # Schema 1 may contain old, raw exception strings.
+        safe = {"identity_changed", "feedback_paused", "cooldown", "invalid_target", "unavailable",
+                "TimeoutError", "RuntimeError", "delivery_failed"}
+        return {key: {"entity_id": item["entity_id"], "sequence": item.get("sequence"),
+                      "message": item["message"] if item.get("message") in safe else "delivery_failed"}
+                for key, item in self.snapshot["runtime"]["errors"].items()}
 
     def schedule_activity(self) -> dict[str, dict[str, Any]]:
         """Return effective activity and the next scheduled endpoint per section."""
@@ -234,6 +306,7 @@ class Manager:
         return read_capabilities(self.hass, self.snapshot["capabilities"], entity_ids)
 
     def _reindex(self):
+        self.sections = {s["id"]: s for s in self.model["schedules"]}
         settings = self.model["entity_settings"]
         orphans = {key: command["removed_setting"] for key, command in self.snapshot["runtime"]["pending"].items()
                    if "removed_setting" in command}
@@ -245,23 +318,48 @@ class Manager:
         for key, eid in signature:
             self.entity_keys.setdefault(eid, set()).add(key)
         self.entity_domains = {eid.split(".", 1)[0] for eid in self.entity_keys}
+        for eid in self._feedback.keys() - self.entity_keys.keys():
+            del self._feedback[eid]
+            self._feedback_owner.pop(eid, None)
 
     async def _persist(self, candidate):
+        require(not self.closed, "manager", "Integration unloaded")
         entity_ids = {setting["entity_id"] for setting in candidate["model"]["entity_settings"].values()}
         entity_ids.update(command["removed_setting"]["entity_id"] for command in candidate["runtime"]["pending"].values()
                           if "removed_setting" in command)
         candidate["capabilities"] = cache_valid({}, candidate["capabilities"], entity_ids)
+        cancelled = False
         try:
-            await self.store.async_save(candidate)
+            if isinstance(self.store, Store):
+                # Cancelling executor I/O does not cancel the underlying write.
+                # Hold the journal lock until its actual outcome is known.
+                task = self.hass.async_create_task(commit(self.hass, self.store, candidate))
+                try:
+                    await asyncio.shield(task)
+                except asyncio.CancelledError:
+                    cancelled = True
+                    await task
+            else:
+                await commit(self.hass, self.store, candidate)
         except Exception as err:
             self.storage_error = str(err) or type(err).__name__
+            self._arm()
             self._notify()
             raise
         self.snapshot = candidate
+        self._uncommitted_results = {key: result for key, result in self._uncommitted_results.items()
+                                     if candidate["runtime"]["pending"].get(key, {}).get("sequence") == result[0]}
+        for key in self._retries.keys() - candidate["runtime"]["pending"].keys():
+            self._retries.pop(key).cancel()
         self._reindex()
         self.storage_error = None
+        if cancelled:
+            self._arm()
+            self._notify()
+            raise asyncio.CancelledError
 
-    def _notify(self):
+    def _notify(self, *, activity=False):
+        self._activity_due |= activity
         if self.closed or self._notification:
             return
 
@@ -269,7 +367,18 @@ class Manager:
         def publish():
             self._notification = None
             if not self.closed:
-                async_dispatcher_send(self.hass, SIGNAL)
+                signature = (self.model["revision"], self.storage_error, self.snapshot["runtime"]["zone"])
+                changed = signature != self._published
+                self._published = signature
+                if changed or self._activity_due:
+                    self._activity_due = False
+                    async_dispatcher_send(self.hass, SIGNAL_ACTIVITY)
+                    async_dispatcher_send(self.hass, SIGNAL_CONTROLS)
+                self.broadcast = {}
+                try:
+                    async_dispatcher_send(self.hass, SIGNAL)
+                finally:
+                    self.broadcast = None
 
         self._notification = self.hass.loop.call_soon(publish)
 
@@ -301,18 +410,21 @@ class Manager:
                             when = min(when, expiry)
         if self.storage_error and when <= now:
             when = now + timedelta(seconds=60)
-        if self.storage_error and any(one_off.bands(self.model)):
+        if self.storage_error:
             when = min(when, now + timedelta(seconds=60))
         token = self.generation
 
         @callback
         def due(_):
-            self.hass.async_create_task(self.tick(token))
+            if self.ready and not self.closed and dt_util.utcnow() >= when:
+                self.hass.async_create_task(self.tick(token))
 
         self.cancel_timer = async_track_point_in_utc_time(self.hass, due, when)
 
     def _desired(self, candidate, key, value, source, state_unit=None, only_if_changed=False):
         runtime = candidate["runtime"]
+        if source == "away":
+            runtime.setdefault("owners", {}).pop(key, None)
         runtime["sequence"] += 1
         command = {"temperature" if climate(candidate["model"], key) else "state": deepcopy(value), "source": source, "sequence": runtime["sequence"]}
         if state_unit is not None:
@@ -322,11 +434,21 @@ class Manager:
         runtime["pending"][key] = command
         runtime["errors"].pop(key, None)
 
-    def _normal(self, candidate, key, value, source, **metadata):
+    def _normal(self, candidate, key, value, source, *, suppressed=False, **metadata):
         runtime = candidate["runtime"]
         record = {"temperature" if climate(candidate["model"], key) else "state": deepcopy(value),
                   "source": source, "sequence": runtime["sequence"] + 1, **metadata}
         runtime["normal"][key] = record
+        # Logical Away progress may differ from the last actual command for
+        # shared entities. Never restore an older Start when the winner stops.
+        if suppressed:
+            record["suppressed"] = True
+        else:
+            owners = runtime.setdefault("owners", {})
+            if record.get("band_id"):
+                owners[key] = record
+            else:
+                owners.pop(key, None)
         if candidate["model"]["away"]:
             runtime["away_logical"][key] = record
 
@@ -437,19 +559,42 @@ class Manager:
             if event.one_off and event.section["id"] in skip_all_sources and not any(
                     b["id"] == event.band_id and b.get("one_off_run") for _, _, b in one_off.bands(candidate["model"])):
                 continue
+            band = next(b for sub in event.section["sub_schedules"] for b in sub["bands"] if b["id"] == event.band_id)
+            missed = self._started_at is not None and event.instant < self._started_at
+            skip = missed and policy("recovery", value_model, event.section, band) == "disabled"
+            one_off.record(candidate, event)
+            if event.one_off:
+                # A skipped cycle is consumed on its original day. An issued
+                # Start, including a pending one, always obligates its Stop.
+                run = next(b["one_off_run"] for _, _, b in one_off.bands(candidate["model"]) if b["id"] == event.band_id)
+                if skip and event.endpoint == "start":
+                    run["skipped"] = True
+                if run.get("skipped"):
+                    continue
+            elif skip:
+                # Do not deliver an obsolete pending Start after its skipped
+                # Stop. Unrelated pending deliveries retain their own journal.
+                if event.endpoint == "end":
+                    for key, owner in list(runtime.get("owners", {}).items()):
+                        if owner["band_id"] == event.band_id:
+                            runtime["owners"].pop(key)
+                            self._cancel_source_pending(candidate, event.section["id"], {key})
+                continue
             if runtime.get("activations") and event.section["id"] not in skip_all_sources:
                 self._drop_activation(candidate, event.section["id"])
-            one_off.record(candidate, event)
             event_model = {**value_model, "entity_settings": event.one_off["settings"]} if event.one_off else value_model
             cleanup = bool(event.one_off and event.endpoint == "end")
+            metadata = admission.calendar_metadata(event, self.zone)
             for member in event.section["entities"]:
                 key = member["entity_key"]
                 if key not in candidate["model"]["entity_settings"]:
                     continue
                 normal = member_value(event_model, member, event.endpoint)
                 unit = member_unit(member, event.endpoint)
-                self._normal(candidate, key, normal, event.section["id"], occurrence=event.occurrence, **({"state_unit": unit} if unit is not None else {}))
-                if not cleanup and (away_for(value_model, event.section) or event.section["id"] in skip_all_sources or (event.section["id"] in skip_state_sources and not climate(candidate["model"], key))):
+                suppressed = not cleanup and (away_for(value_model, event.section) or event.section["id"] in skip_all_sources or (event.section["id"] in skip_state_sources and not climate(candidate["model"], key)))
+                self._normal(candidate, key, normal, event.section["id"], occurrence=event.occurrence, suppressed=suppressed, **metadata,
+                             **({"state_unit": unit} if unit is not None else {}))
+                if suppressed:
                     # Away suspends every normal endpoint, retaining logical
                     # progress without repeating climate setback commands.
                     self._cancel_source_pending(candidate, event.section["id"], {key})
@@ -477,7 +622,8 @@ class Manager:
         events = [event for event in events if event.band_id not in skip_one_off_ids]
         # Ordinary same-instant batches retain each command, except DST collapse.
         # Late timers/downtime coalesce to each entity's final desired command.
-        live = events and not due and (now - events[0].instant).total_seconds() < 2
+        live = events and not due and (now - events[0].instant).total_seconds() < 2 and (
+            self._started_at is None or events[0].instant >= self._started_at)
         batches = self._record_events(candidate, events, skip_state_sources, skip_all_sources=skip_all_sources, through=now)
         runtime["cursor"] = max(now, cursor).isoformat()
         await self._persist(candidate)  # desired journal exists before service calls
@@ -486,15 +632,17 @@ class Manager:
             # instant: coalesce only those physical effects, retaining logical order.
             collapsed = len({e.order[0] for e in events}) > len({e.instant for e in events})
             if not collapsed:
-                for key, command, _ in batches:
-                    await self._send(key, command)
+                await self._deliver([(key, command) for key, command, _ in batches])
                 return
         await self._drain(skip_one_off_ids=skip_one_off_ids)
 
     async def tick(self, token=None):
         async with self.lock:
-            if self.closed or (token is not None and token != self.generation):
+            if self.closed or not self.ready or (token is not None and token != self.generation):
                 return
+            if self.cancel_timer:
+                self.cancel_timer()
+                self.cancel_timer = None
             try:
                 await self._advance(dt_util.utcnow())
                 # Also recovers work journalled just before a crash.
@@ -504,22 +652,161 @@ class Manager:
                 _LOGGER.exception("Scheduler persistence/dispatch failed")
             finally:
                 self._arm()
-                self._notify()
+                self._notify(activity=True)
+
+    def _admit_strict(self, candidate, now, section_id=None, *, partials=None, policy_only=False,
+                      at_cutover=False, resume_id=None):
+        """Journal the explicit edit atomically with the model, never on tick/startup."""
+        model, runtime = candidate["model"], candidate["runtime"]
+        partials = partials or {}
+        starts = admission.changes(self.model, model, now, self.zone, self.solar, section_id, partials, resume_id)
+        if not starts and not partials:
+            return False
+
+        # Policy-only saves normally retain the cursor. If a real boundary is
+        # due, order it before the edit in the same transaction, not on a later
+        # tick that could overwrite this admission or dispatch it a second time.
+        cursor = dt_util.parse_datetime(runtime["cursor"])
+        if at_cutover:
+            due = compile_events(model, self.zone, cursor, now, self.solar)
+            self._record_events(candidate, admission.without_admissions(due, starts), through=now)
+            runtime["cursor"] = now.isoformat()
+        elif policy_only and cursor < now:
+            due = compile_events(self.model, self.zone, cursor, now, self.solar)
+            if due:
+                self._record_events(candidate, due, value_model=self.model, through=now)
+                runtime["cursor"] = now.isoformat()
+
+        admitted = dict(admission.winners(starts, candidate, self.snapshot, now, self.zone, self.solar))
+        admission.limit_partials(partials, admitted)
+        for key, start in admitted.items():
+            member, band = start.member, start.band
+            source = start.section["id"]
+            value = member_value(model, member, "start")
+            unit = member_unit(member, "start")
+            owner = runtime["owners"].get(key)
+            if (owner and owner["band_id"] == band["id"] and key in runtime["pending"]
+                    and record_value(owner) == value and owner.get("state_unit") == unit):
+                # A due Start recorded by this very commit already supplies the
+                # owner. Give that one delivery the same match check. Pre-existing
+                # failed work retains its sequence and retry policy.
+                if owner["sequence"] > self.snapshot["runtime"]["sequence"]:
+                    runtime["pending"][key]["admission"] = True
+                continue
+            self._normal(candidate, key, value, source, control="strict_admission", band_id=band["id"],
+                         day=str(now.astimezone(self.zone).date()), admitted_at=now.isoformat(),
+                         **({"state_unit": unit} if unit is not None else {}))
+            self._desired(candidate, key, value, source, unit)
+            command = runtime["pending"][key]
+            command["admission"] = True
+            if band.get("one_off"):
+                command.update(one_off_id=band["id"], endpoint="start")
+        return True
+
+    def _strict_owner(self, key, sequence=None, snapshot=None, *, require_strict=True):
+        """Resolve a recorded Start or admission, never infer one on restart."""
+        snapshot = snapshot or self.snapshot
+        runtime, model = snapshot["runtime"], snapshot["model"]
+        owner = runtime.get("owners", {}).get(key)
+        if not owner or (sequence is not None and owner["sequence"] != sequence):
+            return None
+        section = (self.sections.get(owner["source"]) if snapshot is self.snapshot else
+                   next((s for s in model["schedules"] if s["id"] == owner["source"]), None))
+        if not section or not section.get("enabled", True) or away_for(model, section):
+            return None
+        if section["id"] in runtime.get("activations", {}):
+            return None
+        now = dt_util.utcnow()
+        if owner.get("day") != str(now.astimezone(self.zone).date()):
+            return None
+        for sub in section["sub_schedules"]:
+            for band in sub["bands"]:
+                if (band["id"] == owner["band_id"] and (not require_strict or policy("enforcement", model, section, band) == "strict")
+                        and band_active(sub, band, self.zone, now, self.solar)):
+                    return owner
+        return None
+
+    def _cancel_obsolete_corrections(self, candidate):
+        runtime = candidate["runtime"]
+        for key, command in list(runtime["pending"].items()):
+            if "correction" in command and not self._strict_owner(key, command["correction"], candidate):
+                runtime["pending"].pop(key)
+                runtime["errors"].pop(key, None)
+
+    def _deviates(self, eid, owner, cap=None):
+        if cap is None:
+            cap = self.capabilities({eid}).get(eid, {})
+        current = cap.get("current")
+        if current is None or not cap.get("available") or not cap.get("supported"):
+            return False
+        # A script finishing or a timer elapsing isn't a manual deviation.
+        if eid.startswith(("script.", "timer.")):
+            return False
+        try:
+            if "temperature" in owner:
+                return type(current) in (float, int) and current != temperature(owner["temperature"], cap)
+            target = owner["state"]
+            state_action(target, cap, eid)
+            kind = cap["kind"]
+            if kind == "state" and cap.get("actions") and current not in cap["options"]:
+                return False  # opening, locking, arming, etc.
+            if kind == "number" and owner.get("state_unit", "") != (cap.get("unit") or ""):
+                return False
+            if kind in ("time", "datetime"):
+                parse = time.fromisoformat if kind == "time" else datetime.fromisoformat
+                return parse(current) != parse(target)
+            return current != target
+        except (ValueError, TypeError):
+            return False
+
+    async def _enforce(self, key, sequence):
+        if key in self.snapshot["runtime"]["pending"]:
+            return
+        owner = self._strict_owner(key, sequence)
+        if not owner or not self._deviates(self.model["entity_settings"][key]["entity_id"], owner):
+            return
+        candidate = deepcopy(self.snapshot)
+        self._desired(candidate, key, record_value(owner), owner["source"], owner.get("state_unit"))
+        command = candidate["runtime"]["pending"][key]
+        command["correction"] = sequence
+        await self._persist(candidate)
+        await self._deliver([(key, command)])
+        self._notify()
 
     async def _send(self, key, command):
+        """Read live state immediately before calling HA. Never mutate the snapshot."""
         setting = command.get("removed_setting") or self.model["entity_settings"].get(key)
-        if not setting or self.closed:
+        if not setting or self.closed or not self.ready or self.hass.state is CoreState.stopping:
             return
         eid = setting["entity_id"]
+        if not bound(self.hass, setting):
+            return eid, "identity_changed", None
+        if command.get("admission") and not self._strict_owner(key, command["sequence"], require_strict=False):
+            # The journal can outlive this interval (unavailable device, deferred
+            # dispatch or a crash). Do not send a stale admission on reconnect.
+            return eid, None, None
+        cap = self.capabilities({eid}).get(eid)
+        if "correction" in command:
+            owner = self._strict_owner(key, command["correction"])
+            if not owner:
+                return eid, None, None
+            if not cap or not cap.get("available") or not cap.get("supported") or cap.get("current") is None:
+                return eid, "unavailable", None
+            if not self._deviates(eid, owner, cap):
+                return eid, None, None
+            history = self._feedback.setdefault(eid, deque(maxlen=4))
+            now = self.hass.loop.time()
+            if len(history) == 4 and now - history[0] < 60:
+                return eid, "feedback_paused", None
+            if len(history) >= 2 and self._feedback_owner.get(eid) == command["correction"] and now - history[-1] < 0.25:
+                return eid, "cooldown", None
+            history.append(now)
+            self._feedback_owner[eid] = command["correction"]
         is_climate = eid.startswith("climate.")
-        source = next((s for s in self.model["schedules"] if s["id"] == command.get("source")), None)
+        source = self.sections.get(command.get("source"))
         cleanup = command.get("one_off_id") and command.get("endpoint") == "end"
         if source and away_for(self.model, source) and not is_climate and not cleanup and not (command.get("activation_away_end") or command.get("removed_setting")):
-            candidate = deepcopy(self.snapshot)
-            self._cancel_source_pending(candidate, source["id"], {key})
-            await self._persist(candidate)
-            return
-        cap = self.capabilities({eid}).get(eid)
+            return eid, None, None
         context = Context()
         self.command_contexts.append(context.id)
         error = None
@@ -534,35 +821,133 @@ class Manager:
                     require(command["state_unit"] == (cap.get("unit") or ""), eid, "Entity unit changed; choose the state value again")
                 service, data = state_action(command["state"], cap, eid)
             unchanged = command.get("only_if_changed") and is_climate and type(cap.get("current")) in (int, float) and cap["current"] == data["temperature"]
+            if command.get("admission"):
+                # Matching devices acquire ownership too. Compare at actual
+                # delivery (including reconnect) using the live capability.
+                unchanged = not self._deviates(eid, command, cap)
             if not unchanged:
                 async with asyncio.timeout(20):
                     await self.hass.services.async_call(cap.get("service_domain", eid.split(".", 1)[0]), service,
                         {"entity_id": eid, **data}, blocking=True, context=context)
+        except Invalid:
+            error = "invalid_target" if cap and cap.get("available") else "unavailable"
         except Exception as err:
-            error = str(err) or type(err).__name__
-        candidate = deepcopy(self.snapshot)
-        candidate["capabilities"] = cache_valid(self.capabilities({eid}), candidate["capabilities"])
-        runtime = candidate["runtime"]
-        pending = runtime["pending"].get(key)
-        if error is not None:
-            runtime["errors"][key] = {"entity_id": eid, "message": error, "sequence": command["sequence"]}
-            if pending and pending["sequence"] == command["sequence"]:
-                pending["attempt_context"] = context.id
-        else:
-            runtime["errors"].pop(key, None)
-            if pending and pending["sequence"] == command["sequence"]:
+            error = type(err).__name__ if type(err) in (TimeoutError, RuntimeError) else "delivery_failed"
+        return eid, error, context.id
+
+    async def _deliver(self, batch):
+        """Serialize each target, bound concurrency and commit acknowledgements together."""
+        if not batch or self.closed or not self.ready:
+            return
+        if self._delivering:
+            self._followup.update((key, command["sequence"]) for key, command in batch)
+            return
+        groups: dict[str, list] = {}
+        for key, command in batch:
+            groups.setdefault(key, []).append(command)
+        work = iter(groups.items())
+        results = {}
+
+        async def worker():
+            for key, commands in work:
+                final = commands[-1]["sequence"]
+                if (known := self._uncommitted_results.get(key)) and known[0] == final:
+                    # A failed ACK should retry storage, not the external effect.
+                    results[key] = known
+                    continue
+                for command in commands:
+                    if not self.ready or self.closed or self.snapshot["runtime"]["pending"].get(key, {}).get("sequence") != final:
+                        break
+                    # Never pass a concurrently committing mutation at dispatch.
+                    async with self.lock:
+                        if self.snapshot["runtime"]["pending"].get(key, {}).get("sequence") != final:
+                            break
+                    result = await self._send(key, command)
+                    if result and command["sequence"] == final:
+                        results[key] = final, result
+
+        self._delivering = True
+        revision = self.model["revision"]
+        self.lock.release()
+        try:
+            async with asyncio.TaskGroup() as tasks:
+                for _ in range(min(4, len(groups))):
+                    self._workers.add(tasks.create_task(worker()))
+        finally:
+            try:
+                await self.lock.acquire()
+            except asyncio.CancelledError:
+                # The enclosing async-with must never release another writer's lock.
+                await self.lock.acquire()
+                self._workers.clear()
+                self._delivering = False
+                raise
+            self._workers.clear()
+            self._delivering = False
+            if self._followup and not self.closed:
+                queued, self._followup = self._followup, {}
+                self.hass.async_create_task(self._deferred_dispatch(queued))
+        if self.closed:
+            return
+        candidate = None
+        retry = []
+        for key, (sequence, (eid, error, context_id)) in results.items():
+            pending = self.snapshot["runtime"]["pending"].get(key)
+            if not pending or pending["sequence"] != sequence:
+                continue
+            self._uncommitted_results[key] = results[key]
+            if candidate is None:
+                candidate = deepcopy(self.snapshot)
+            runtime = candidate["runtime"]
+            if handle := self._retries.pop(key, None):
+                handle.cancel()
+            if error is None:
+                runtime["errors"].pop(key, None)
                 runtime["pending"].pop(key)
-        await self._persist(candidate)
+                continue
+            runtime["errors"][key] = {"entity_id": eid, "message": error, "sequence": sequence}
+            command = runtime["pending"][key]
+            command["attempt_context"] = context_id
+            attempts = command.get("attempts", 0)
+            if error == "cooldown":
+                retry.append((key, sequence, 1))
+            elif (error in ("TimeoutError", "RuntimeError", "delivery_failed") and attempts < 3
+                  and eid.startswith(("climate.", "number.", "input_number.", "input_boolean."))):
+                command["attempts"] = attempts + 1
+                retry.append((key, sequence, (15, 60, 300)[attempts]))
+        if candidate is not None:
+            await self._persist(candidate)
+            for key in results:
+                self._uncommitted_results.pop(key, None)
+            for key, sequence, delay in retry:
+                self._retries[key] = self.hass.loop.call_later(delay, self._retry, key, sequence)
+        if revision != self.model["revision"]:
+            self._notify()
+
+    @callback
+    def _retry(self, key, sequence):
+        self._retries.pop(key, None)
+
+        async def retry():
+            async with self.lock:
+                if not self.closed and self.snapshot["runtime"]["pending"].get(key, {}).get("sequence") == sequence:
+                    await self._drain({key})
+                    self._notify()
+
+        self.hass.async_create_task(retry())
 
     async def _drain(self, only=None, skip_one_off_ids=frozenset()):
+        batch = []
         for key, command in list(self.snapshot["runtime"]["pending"].items()):
             if command.get("one_off_id") in skip_one_off_ids:
                 continue
             if only is None or key in only:
-                # Pending errors are retried only on availability recovery or an
-                # explicit newer event. No periodic enforcement or retry loop.
+                error = self.snapshot["runtime"]["errors"].get(key, {})
+                if error.get("entity_id", "").startswith("script.") and error.get("message") != "unavailable":
+                    continue
                 if only is not None or key not in self.snapshot["runtime"]["errors"]:
-                    await self._send(key, command)
+                    batch.append((key, command))
+        await self._deliver(batch)
         await self._finish_one_off()
 
     async def _finish_one_off(self):
@@ -586,17 +971,30 @@ class Manager:
 
     def _queue_dispatch(self):
         """Acknowledge durable Away configuration before slow device delivery."""
+        if self._delivering and not self.closed:
+            runtime = self.snapshot["runtime"]
+            self._followup.update((key, cmd["sequence"]) for key, cmd in runtime["pending"].items()
+                                  if key not in runtime["errors"])
+            return
         if self.closed or (self._dispatch_task and not self._dispatch_task.done()):
             return
         self._dispatch_task = self.hass.async_create_task(self._deferred_dispatch())
 
-    async def _deferred_dispatch(self):
+    async def _deferred_dispatch(self, queued=None):
         async with self.lock:
             if not self.closed:
+                if queued is not None:
+                    pending = self.snapshot["runtime"]["pending"]
+                    keys = {key for key, seq in queued.items() if pending.get(key, {}).get("sequence") == seq}
+                    await self._drain(keys)
+                    self._notify()
+                    return
                 # Read current pending work, not a captured stale command batch.
                 await self._dispatch_committed()
 
     def _temperature_matches(self, model, key, value):
+        if not bound(self.hass, model["entity_settings"][key]):
+            return False
         cap = self.capabilities({model["entity_settings"][key]["entity_id"]}).get(model["entity_settings"][key]["entity_id"])
         if not cap or not cap.get("available") or type(cap.get("current")) not in (int, float):
             return False
@@ -609,7 +1007,8 @@ class Manager:
         model = self.model
         section = next((s for s in model["schedules"] if s["id"] == section_id), None)
         if can_control is not None and (section is None or not all(
-            can_control(model["entity_settings"][m["entity_key"]]["entity_id"]) for m in section["entities"]
+            bound(self.hass, setting) and can_control(setting["entity_id"])
+            for m in section["entities"] for setting in [model["entity_settings"][m["entity_key"]]]
         )):
             raise Unauthorized()
         if section is None:
@@ -619,7 +1018,7 @@ class Manager:
     async def set_activation(self, expected_revision, section_id, active, minutes=None, defer_dispatch=False, *, can_control=None):
         """Start or stop a manual run without changing the saved configuration."""
         async with self.lock:
-            require(not self.closed, "manager", "Integration unloaded")
+            require(self.ready and not self.closed, "manager", "Integration unloaded")
             identifier(section_id, "section_id")
             require(type(active) is bool, "active", "Expected boolean")
             if can_control is not None:
@@ -656,9 +1055,77 @@ class Manager:
                 await self._dispatch_committed()
             return self.public()
 
+    async def rebind(self, expected_revision, key, replacement_id):
+        """Explicit shared-identity cutover. Never retarget an existing command."""
+        async with self.lock:
+            require(self.ready and not self.closed, "manager", "Integration unloaded")
+            require(expected_revision == self.model["revision"], "revision", "Conflict: reload saved state")
+            now = dt_util.utcnow()
+            await self._advance(now)
+            require(expected_revision == self.model["revision"], "revision", "Conflict: reload saved state")
+            candidate = deepcopy(self.snapshot)
+            model, runtime = candidate["model"], candidate["runtime"]
+            setting = model["entity_settings"].get(key)
+            registry = er.async_get(self.hass)
+            require(setting and setting.get("registry_id") and registry.async_get(setting["registry_id"]) is None,
+                    "settings", "Original registry entry still exists or binding is unknown")
+            eid = setting["entity_id"]
+            cap = self.capabilities({eid}).get(eid, {})
+            require(replacement_id and cap.get("registry_id") == replacement_id and cap.get("available")
+                    and cap.get("supported"), "settings", "Replacement changed or unavailable")
+            affected = [s for s in model["schedules"] if any(m["entity_key"] == key for m in s["entities"])]
+            require(not any(s["id"] in runtime.get("activations", {}) or away_for(model, s) for s in affected)
+                    and not any(key in run["settings"] and not run.get("end_recorded")
+                                for _, _, b in one_off.bands(model) if (run := b.get("one_off_run"))),
+                    "settings", "Finish the active one-off, manual run or Away first")
+            pending = runtime["pending"].get(key)
+            if pending:
+                if key in runtime["owners"] or pending.get("endpoint") == "start" or "correction" in pending:
+                    runtime["pending"].pop(key)
+                    runtime["errors"].pop(key, None)
+                else:
+                    pending["removed_setting"] = deepcopy(setting)
+            for field in ("owners", "normal", "pre_away", "away_logical", "away_targets"):
+                runtime[field].pop(key, None)
+            new_key = str(uuid4())
+            model["entity_settings"].pop(key)
+            model["entity_settings"][new_key] = {**setting, "registry_id": replacement_id}
+            for section in affected:
+                for member in section["entities"]:
+                    if member["entity_key"] == key:
+                        member["entity_key"] = new_key
+            model["revision"] += 1
+            candidate["capabilities"] = cache_valid({eid: cap}, candidate["capabilities"])
+            candidate["model"] = validate(model, candidate["capabilities"])
+            await self._persist(candidate)
+            self.generation += 1
+            self._arm()
+            self._notify()
+
+    async def set_settings(self, expected_revision, enforcement, recovery):
+        async with self.lock:
+            require(self.ready and not self.closed, "manager", "Integration unloaded")
+            require(type(expected_revision) is int and expected_revision == self.model["revision"],
+                    "revision", "Conflict: reload saved state; your unsaved changes are retained")
+            candidate = deepcopy(self.snapshot)
+            model = candidate["model"]
+            model.update(enforcement=enforcement, recovery=recovery)
+            validate_policy(model)
+            if model != self.model:
+                self._cancel_obsolete_corrections(candidate)
+                model["revision"] += 1
+                admitted = self._admit_strict(candidate, dt_util.utcnow(), policy_only=True)
+                await self._persist(candidate)
+                if admitted:
+                    self.generation += 1
+                    self._arm()
+                    await self._dispatch_committed()
+                self._notify()
+            return self.public()
+
     async def save_section(self, expected_revision, operation, section_id, section=None, settings=None, display_position=None):
         async with self.lock:
-            require(not self.closed, "manager", "Integration unloaded")
+            require(self.ready and not self.closed, "manager", "Integration unloaded")
             await self._expire_away(dt_util.utcnow())
             identifier(section_id, "section_id")
             require(type(expected_revision) is int, "revision", "Expected integer revision")
@@ -686,11 +1153,19 @@ class Manager:
                 section = deepcopy({**section, "enabled": current_enabled})
                 old_bands = {b["id"]: b for s in (model["schedules"][index]["sub_schedules"] if index is not None else []) for b in s["bands"]}
                 old_subs = {s["id"]: s for s in (model["schedules"][index]["sub_schedules"] if index is not None else [])}
+                # Older clients may omit overrides. Reset explicitly with inherit.
+                if index is not None:
+                    for field in POLICIES:
+                        section.setdefault(field, model["schedules"][index].get(field, "inherit"))
                 require(isinstance(section.get("sub_schedules"), list), "section.sub_schedules", "Invalid sub-schedules")
                 for sub in section.get("sub_schedules", []):
                     if not isinstance(sub, dict):
                         continue
                     require(isinstance(sub.get("bands"), list), "section.bands", "Invalid bands")
+                    for band in sub["bands"]:
+                        if isinstance(band, dict) and isinstance(band.get("id"), str) and band["id"] in old_bands:
+                            for field in POLICIES:
+                                band.setdefault(field, old_bands[band["id"]].get(field, "inherit"))
                     for band in [sub, *sub.get("bands", [])]:
                         if not isinstance(band, dict) or band.get("disabled_until") is None:
                             continue
@@ -720,6 +1195,7 @@ class Manager:
                     require(key in allowed, "settings", "Shared updates must reference section members")
                     require(isinstance(setting, dict) and isinstance(setting.get("entity_id"), str), "settings", "Expected entity identity")
                     previous = model["entity_settings"].get(key)
+                    require(previous or key not in candidate["runtime"]["pending"], "settings", "Reserved entity key")
                     require(not previous or (previous["entity_id"] == setting.get("entity_id") and previous.get("registry_id") == setting.get("registry_id")), "settings", "Cannot replace entity identity")
                     # Never trust client-supplied registry identity for new entities.
                     actual = self.capabilities({setting["entity_id"]}).get(setting["entity_id"]) if not previous else None
@@ -740,6 +1216,10 @@ class Manager:
                     model["schedules"][index] = deepcopy(section)
             entity_ids = {setting["entity_id"] for setting in model["entity_settings"].values()}
             current_capabilities = self.capabilities(entity_ids)
+            for setting in model["entity_settings"].values():
+                eid = setting["entity_id"]
+                if not bound(self.hass, setting) and eid in candidate["capabilities"]:
+                    current_capabilities[eid] = candidate["capabilities"][eid]
             candidate["model"] = validate(model, current_capabilities)
             place_display(self.model, candidate["model"], section_id, display_position)
             candidate["capabilities"] = cache_valid(current_capabilities, candidate["capabilities"])
@@ -773,21 +1253,50 @@ class Manager:
                 # still owns any overdue resume and must not get a second one.
                 resume_band = None
             model["revision"] += 1
+            partials = admission.select_partials(self.model, model, section_id, now, self.zone, self.solar) if execution_changed else {}
             at_cutover = execution_changed and previous_cursor < now and bool(compile_events(model, self.zone, now - timedelta(microseconds=1), now, self.solar))
             candidate["runtime"]["cursor"] = ((now - timedelta(microseconds=1) if at_cutover else max(now, previous_cursor)) if execution_changed else previous_cursor).isoformat()
             # Deleted/replaced source records may not control Away exit or retry.
             valid_keys = set(model["entity_settings"])
+            if execution_changed:
+                # A running one-off keeps its frozen Start when retimed. For
+                # recurring bands retain only an unchanged, still active Start.
+                for key, owner in list(candidate["runtime"]["owners"].items()):
+                    if owner["source"] != section_id:
+                        continue
+                    keep = False
+                    if operation == "upsert" and index is not None and not away_for(model, saved_section):
+                        for sub in saved_section["sub_schedules"]:
+                            for band in sub["bands"]:
+                                if band["id"] != owner["band_id"] or not band_active(sub, band, self.zone, now, self.solar):
+                                    continue
+                                keep = bool(band.get("one_off_run")) or any(
+                                    m["entity_key"] == key and member_value(model, m, "start") == record_value(owner)
+                                    and member_unit(m, "start") == owner.get("state_unit")
+                                    for m in saved_section["entities"])
+                    if not keep:
+                        candidate["runtime"]["owners"].pop(key)
+            self._cancel_obsolete_corrections(candidate)
+            # A same-schedule boost may still be awaiting delivery when a new
+            # band becomes active. Its explicit cancellation rules below take
+            # precedence over the ordinary edited-source journal cutover.
+            boosting = operation == "upsert" and section_id in candidate["runtime"].get("activations", {})
             for field in ("normal", "pre_away", "away_logical", "pending"):
                 candidate["runtime"][field] = {
                     k: v for k, v in candidate["runtime"][field].items()
                     if (k in valid_keys or v.get("removed_setting")) and v.get("one_off_id") not in cancelled_one_off
-                    and (not execution_changed or v.get("source") != section_id or v.get("one_off_id") or v.get("removed_setting"))
+                    and (not execution_changed or v.get("source") != section_id or v.get("one_off_id") or v.get("removed_setting")
+                         or (boosting and field in ("normal", "pending")
+                             and self.snapshot["runtime"]["normal"].get(k, {}).get("control") == "activate_now")
+                         or (field in ("normal", "pending") and k in candidate["runtime"]["owners"]
+                             and candidate["runtime"]["owners"][k]["sequence"] == v.get("sequence")))
                 }
             candidate["runtime"]["errors"] = {k: v for k, v in candidate["runtime"]["errors"].items() if k in candidate["runtime"]["pending"]}
             pending = candidate["runtime"]["pending"]
             restored_keys = {setting["entity_id"]: key for key, setting in model["entity_settings"].items()}
             for key, command in list(pending.items()):
-                if (removed := command.get("removed_setting")) and (restored := restored_keys.get(removed["entity_id"])):
+                if ((removed := command.get("removed_setting")) and (restored := restored_keys.get(removed["entity_id"]))
+                        and removed.get("registry_id") == model["entity_settings"][restored].get("registry_id")):
                     pending.pop(key)
                     if restored not in pending:
                         pending[restored] = command
@@ -812,8 +1321,14 @@ class Manager:
                         self._drop_activation(candidate, sid)
                         continue
                     members_changed = execution_section(old_section)["entities"] != execution_section(new_section)["entities"]
-                    scheduled = section_active(new_section, self.zone, now, self.solar)
                     entering_away = away_for(model, new_section)
+                    scheduled = section_active(new_section, self.zone, now, self.solar)
+                    if scheduled and not members_changed and not entering_away and "activate_now" in new_section:
+                        # An explicit Strict cutover cannot terminate a manual run.
+                        # Real calendar endpoints still take over in _record_events.
+                        scheduled = any(policy("enforcement", model, new_section, b) == "flexible"
+                                        and band_active(sub, b, self.zone, now, self.solar)
+                                        for sub in new_section["sub_schedules"] for b in sub["bands"])
                     if members_changed or scheduled or entering_away or "activate_now" not in new_section:
                         self._drop_activation(candidate, sid)
                         if members_changed or entering_away or not scheduled:
@@ -833,7 +1348,8 @@ class Manager:
                     if newly_included or old_targets.get(key, {}).get("temperature") != value:
                         self._desired(candidate, key, value, "away", only_if_changed=True)
                         candidate["runtime"]["errors"].pop(key, None)
-            if resume_band is not None and index is not None:
+            if (resume_band is not None and index is not None
+                    and policy("enforcement", model, model["schedules"][index], resume_band) == "flexible"):
                 # Enabling through the draft commits the start with the new
                 # settings. An exact-boundary scheduled start handles itself.
                 scheduled_start = at_cutover and any(
@@ -845,25 +1361,29 @@ class Manager:
                         key = member["entity_key"]
                         value = member_value(model, member, "start")
                         unit = member_unit(member, "start")
-                        self._normal(candidate, key, value, section_id, control="band_enable", band_id=resume_band["id"],
+                        self._normal(candidate, key, value, section_id, control="band_enable", band_id=resume_band["id"], day=str(now.astimezone(self.zone).date()),
                                      **({"state_unit": unit} if unit is not None else {}))
                         self._desired(candidate, key, value, section_id, unit)
-            # A retimed Stop may now lie behind the already-advanced cursor.
-            # Journal it in this Save, without rewinding unrelated schedules.
-            if cancelled_one_off:
-                retimed_due = [event for event in compile_events(model, self.zone, now, now, self.solar)
-                               if event.band_id in cancelled_one_off]
-                self._record_events(candidate, retimed_due)
+            # A retimed Stop or new partial Start can be due even when the
+            # cursor already equals Save time. Never rewind other schedules.
+            if execution_changed and any(one_off.bands(model)):
+                due = [event for event in compile_events(model, self.zone, now - timedelta(microseconds=1), now, self.solar)
+                       if event.one_off and event.section["id"] == section_id
+                       and (event.band_id in cancelled_one_off or not at_cutover)]
+                self._record_events(candidate, due)
+            admitted = operation == "upsert" and self._admit_strict(
+                candidate, now, section_id, partials=partials, policy_only=not execution_changed,
+                at_cutover=at_cutover, resume_id=resume_band["id"] if resume_band else None)
             await self._persist(candidate)
             self.generation += 1
             self._arm()
             self._notify()
-            if at_cutover:
+            if at_cutover and not admitted:
                 try:
                     await self._advance(now)
                 except Exception:
                     _LOGGER.exception("Cutover endpoint journal failed")
-            if execution_changed or activation_ended:
+            if execution_changed or activation_ended or admitted:
                 await self._dispatch_committed()
             return self.public()
 
@@ -876,7 +1396,7 @@ class Manager:
         require(isinstance(path, str), "path", "Expected a control path")
         require(type(disabled) is bool, "disabled", "Expected boolean")
         async with self.lock:
-            require(not self.closed, "manager", "Integration unloaded")
+            require(self.ready and not self.closed, "manager", "Integration unloaded")
             await self._expire_away(dt_util.utcnow())
             target = next((state for state in self.control_states().values() if matches_path(state, path)), None)
             if target is None:
@@ -904,7 +1424,7 @@ class Manager:
     async def enable_band(self, expected_revision, section_id, band_id, defer_dispatch=False):
         """Enable a saved band, applying start settings only if it is active now."""
         async with self.lock:
-            require(not self.closed, "manager", "Integration unloaded")
+            require(self.ready and not self.closed, "manager", "Integration unloaded")
             await self._expire_away(dt_util.utcnow())
             identifier(section_id, "section_id")
             identifier(band_id, "band_id")
@@ -923,20 +1443,23 @@ class Manager:
             # Finish old-model progress before enabling. An endpoint at this
             # boundary is not replayed by the newly enabled band.
             await self._advance(now)
+            require(expected_revision == self.model["revision"], "revision", "Conflict: reload saved state")
             candidate = deepcopy(self.snapshot)
             section = next(s for s in candidate["model"]["schedules"] if s["id"] == section_id)
             sub, band = next((sub, b) for sub in section["sub_schedules"] for b in sub["bands"] if b["id"] == band_id)
             band.pop("enabled", None)
             band.pop("disabled_until", None)
             candidate["model"]["revision"] += 1
-            if (was_disabled and section.get("enabled", True) and not away_for(candidate["model"], section)
+            if was_disabled and policy("enforcement", candidate["model"], section, band) == "strict":
+                self._admit_strict(candidate, now, section_id)
+            elif (was_disabled and section.get("enabled", True) and not away_for(candidate["model"], section)
                     and band_active(sub, band, self.zone, now, self.solar)):
                 self._drop_activation(candidate, section_id)
                 for member in section["entities"]:
                     key = member["entity_key"]
                     value = member_value(candidate["model"], member, "start")
                     unit = member_unit(member, "start")
-                    self._normal(candidate, key, value, section_id, control="band_enable", band_id=band_id,
+                    self._normal(candidate, key, value, section_id, control="band_enable", band_id=band_id, day=str(now.astimezone(self.zone).date()),
                                  **({"state_unit": unit} if unit is not None else {}))
                     self._desired(candidate, key, value, section_id, unit)
             await self._persist(candidate)
@@ -952,7 +1475,7 @@ class Manager:
     async def set_section_enabled(self, expected_revision, section_id, enabled, defer_dispatch=False):
         """Explicit immediate command plus a persisted, future-transition toggle."""
         async with self.lock:
-            require(not self.closed, "manager", "Integration unloaded")
+            require(self.ready and not self.closed, "manager", "Integration unloaded")
             await self._expire_away(dt_util.utcnow())
             identifier(section_id, "section_id")
             require(type(enabled) is bool, "enabled", "Expected boolean")
@@ -965,6 +1488,7 @@ class Manager:
             # Finish logical progress under the old flag before the toggle. This
             # retains real occurrences in unrelated sections and avoids replay on enable.
             await self._advance(dt_util.utcnow(), skip_all_sources={section_id} if not enabled else frozenset())
+            require(expected_revision == self.model["revision"], "revision", "Conflict: reload saved state")
             candidate = deepcopy(self.snapshot)
             section = next(s for s in candidate["model"]["schedules"] if s["id"] == section_id)
             section["enabled"] = enabled
@@ -972,19 +1496,26 @@ class Manager:
             runtime = candidate["runtime"]
             manual = not enabled and self._drop_activation(candidate, section_id)
             self._cancel_source_pending(candidate, section_id)
-            for field in ("normal", "pre_away", "away_logical"):
+            for field in ("normal", "pre_away", "away_logical", "owners"):
                 runtime[field] = {k: v for k, v in runtime[field].items() if v.get("source") != section_id}
-            active = section_active(section, self.zone, dt_util.utcnow(), self.solar, recurring_only=True)
+            now = dt_util.utcnow()
+            winner = admission.latest_recurring(section, now, self.zone, self.solar) if enabled else None
+            active = {"band_id": winner["id"], "day": str(now.astimezone(self.zone).date())} if winner else {}
+            strict = (winner and not away_for(candidate["model"], section)
+                      and policy("enforcement", candidate["model"], section, winner) == "strict")
+            if strict:
+                self._admit_strict(candidate, now, section_id)
             if manual:
                 self._activation_endpoint(candidate, section, "end")
-            for member in ([] if manual else section["entities"]):
+            for member in ([] if manual or strict else section["entities"]):
                 key = member["entity_key"]
                 if not climate(candidate["model"], key) and (not enabled or not active):
                     continue
                 endpoint = "start" if enabled and active else "end"
                 normal = member_value(candidate["model"], member, endpoint)
                 unit = member_unit(member, endpoint)
-                self._normal(candidate, key, normal, section_id, control="enable" if enabled else "disable", **({"state_unit": unit} if unit is not None else {}))
+                self._normal(candidate, key, normal, section_id, control="enable" if enabled else "disable", **active,
+                             **({"state_unit": unit} if unit is not None else {}))
                 if away_for(candidate["model"], section) and not climate(candidate["model"], key):
                     runtime["sequence"] += 1
                     continue
@@ -1003,12 +1534,22 @@ class Manager:
                 await self._dispatch_committed()
             return self.public()
 
+    def _resume_owner(self, section, at):
+        if section.get("enabled", True):
+            for sub in section["sub_schedules"]:
+                for band in sub["bands"]:
+                    if not band.get("one_off") and band_active(sub, band, self.zone, at, self.solar):
+                        return {"band_id": band["id"], "day": str(at.astimezone(self.zone).date())}
+        return {}
+
     def _apply_away(self, candidate, enabled, at):
         """Journal Away entry/exit without dispatch, shared by manual and timed paths."""
         runtime = candidate["runtime"]
         if enabled:
             runtime["pre_away"] = deepcopy(runtime["normal"])
             runtime["away_logical"] = {}
+            suspended = {s["id"] for s in candidate["model"]["schedules"] if s.get("away_enabled", True)}
+            runtime["owners"] = {k: v for k, v in runtime["owners"].items() if v["source"] not in suspended}
         candidate["model"]["away"] = enabled
         runtime["away_targets"] = {}
         self._ensure_away_targets(candidate, at)
@@ -1029,14 +1570,15 @@ class Manager:
         if not enabled:
             resumed = {}
             for section in candidate["model"]["schedules"]:
-                if not section.get("away_enabled", True) or not section_active(section, self.zone, at, self.solar, recurring_only=True):
+                active = self._resume_owner(section, at)
+                if not section.get("away_enabled", True) or not active:
                     continue
                 for member in section["entities"]:
                     key = member["entity_key"]
                     unit = member_unit(member, "start")
-                    resumed[key] = (member_value(candidate["model"], member, "start"), section["id"], unit)
-            for key, (value, source, unit) in resumed.items():
-                self._normal(candidate, key, value, source, control="away_exit", **({"state_unit": unit} if unit is not None else {}))
+                    resumed[key] = (member_value(candidate["model"], member, "start"), section["id"], unit, active)
+            for key, (value, source, unit, active) in resumed.items():
+                self._normal(candidate, key, value, source, control="away_exit", **active, **({"state_unit": unit} if unit is not None else {}))
                 if climate(candidate["model"], key) and self._temperature_matches(candidate["model"], key, value):
                     runtime["sequence"] += 1
                 else:
@@ -1072,7 +1614,7 @@ class Manager:
 
     async def set_away(self, enabled, expected_revision=None, until=UNTIL_UNSET, defer_dispatch=False):
         async with self.lock:
-            require(not self.closed, "manager", "Integration unloaded")
+            require(self.ready and not self.closed, "manager", "Integration unloaded")
             require(type(enabled) is bool, "away", "Expected boolean")
             now = dt_util.utcnow()
             await self._expire_away(now)
@@ -1098,6 +1640,8 @@ class Manager:
             # Update logical progress to toggle instant before selecting exit values.
             suspended = {s["id"] for s in self.model["schedules"] if s.get("away_enabled", True)} if enabled else frozenset()
             await self._advance(now, skip_all_sources=suspended)
+            if expected_revision is not None:
+                require(expected_revision == self.model["revision"], "revision", "Conflict: reload saved state")
             candidate = deepcopy(self.snapshot)
             self._apply_away(candidate, enabled, dt_util.utcnow())
             if deadline:
@@ -1115,57 +1659,78 @@ class Manager:
     @callback
     def _state_changed(self, event):
         eid = event.data.get("entity_id", "")
-        if eid in self.entity_keys:
+        if self.ready and not self.closed and eid in self.entity_keys:
             old, new = event.data.get("old_state"), event.data.get("new_state")
             pending = self.snapshot["runtime"]["pending"]
+            changed = target_changed(eid, old, new)
+            external = new and new.context.id not in self.command_contexts and new.context.parent_id not in self.command_contexts
+            if new and not external and old and new.state not in ("unavailable", "unknown") and old.state not in ("unavailable", "unknown"):
+                return
+            # Capture the winner before queuing behind a concurrent transition.
+            # A notification for an older command cannot trigger a second send.
+            recovered = new and new.state not in ("unknown", "unavailable") and (not old or old.state in ("unknown", "unavailable"))
+            delivered = {key: owner["sequence"] for key in self.entity_keys[eid]
+                         if external and (changed or recovered) and (owner := self.snapshot["runtime"]["owners"].get(key))}
             if (any(key in pending for key in self.entity_keys[eid]) or old is None or new is None or
+                delivered or
                 (old.state in ("unknown", "unavailable")) != (new.state in ("unknown", "unavailable")) or
                 any(old.attributes.get(field) != new.attributes.get(field) for field in CAPABILITY_FIELDS)):
-                self.hass.async_create_task(self._state_update(event))
+                item = self._dirty.setdefault(eid, {"retry": {}, "cancel": {}, "owners": {}})
+                item["owners"].update(delivered)
+                if new and new.state not in ("unknown", "unavailable"):
+                    for key in self.entity_keys[eid]:
+                        if not (command := pending.get(key)):
+                            continue
+                        if recovered or (old and any(old.attributes.get(field) != new.attributes.get(field) for field in CAPABILITY_FIELDS)):
+                            item["retry"][key] = command["sequence"]
+                        elif external and changed and command.get("attempt_context") != new.context.id:
+                            item["cancel"][key] = command["sequence"]
+                if not self._state_task or self._state_task.done():
+                    self._state_task = self.hass.async_create_task(self._state_update())
 
-    async def _state_update(self, event):
-        async with self.lock:
-            if self.closed:
-                return
-            eid = event.data["entity_id"]
-            keys = self.entity_keys.get(eid, set())
-            if not keys:
-                return
-            old, new = event.data.get("old_state"), event.data.get("new_state")
-            recovered = new and new.state not in ("unknown", "unavailable") and (not old or old.state in ("unknown", "unavailable"))
-            notify = False
-            if recovered:
-                await self._drain(keys)
-                notify = True
-            elif old and new and old.state not in ("unknown", "unavailable") and new.state not in ("unknown", "unavailable") and new.context.id not in self.command_contexts and (
-                old.attributes.get("temperature") != new.attributes.get("temperature") if eid.startswith("climate.") else old.state != new.state
-            ):
-                candidate = deepcopy(self.snapshot)
-                changed = False
-                for key in keys:
-                    pending = candidate["runtime"]["pending"].get(key)
-                    if pending and pending.get("attempt_context") != new.context.id:
+    async def _state_update(self):
+        # One short settling window per burst (not per entity or per event).
+        # Re-read the state under the lock; unrelated attributes cannot erase drift.
+        await asyncio.sleep(.05)
+        while self._dirty and not self.closed:
+            async with self.lock:
+                if self.closed or not self._dirty:
+                    return
+                eid = next(iter(self._dirty))
+                item = self._dirty.pop(eid)
+                keys = self.entity_keys.get(eid, set())
+                pending = self.snapshot["runtime"]["pending"]
+                cancel = {key for key, seq in item["cancel"].items() if key in keys
+                          and (cmd := pending.get(key)) and cmd["sequence"] == seq
+                          and not (cmd.get("removed_setting") or (cmd.get("one_off_id") and cmd.get("endpoint") == "end"))
+                          and bound(self.hass, self.model["entity_settings"][key]) and not self._strict_owner(key)}
+                if cancel:
+                    candidate = deepcopy(self.snapshot)
+                    for key in cancel:
                         candidate["runtime"]["pending"].pop(key)
                         candidate["runtime"]["errors"].pop(key, None)
-                        changed = True
-                if changed:
                     await self._persist(candidate)
-                    notify = True
-            elif old and new and any(old.attributes.get(field) != new.attributes.get(field) for field in CAPABILITY_FIELDS):
-                await self._drain(keys)
-                notify = True
-            if notify or (old and new and (old.state in ("unknown", "unavailable")) != (new.state in ("unknown", "unavailable"))) or new is None:
-                self._notify()
+                retry = {key for key, seq in item["retry"].items() if key in keys and key not in cancel
+                         and pending.get(key, {}).get("sequence") == seq}
+                if retry:
+                    await self._drain(retry)
+                for key, sequence in item["owners"].items():
+                    if key in keys and key not in retry:
+                        await self._enforce(key, sequence)
+                if retry or cancel:
+                    self._notify()
 
     @callback
     def _service_registered(self, event):
         domain = event.data.get("domain")
-        if domain in self.entity_domains:
+        if self.ready and not self.closed and domain in self.entity_domains and domain not in self._recovering:
+            self._recovering.add(domain)
             self.hass.async_create_task(self._service_recovery(domain))
 
     async def _service_recovery(self, domain):
         async with self.lock:
-            if self.closed:
+            self._recovering.discard(domain)
+            if self.closed or not self.ready:
                 return
             caps = self.capabilities({eid for eid in self.entity_keys if eid.split(".", 1)[0] == domain})
             keys = {key for eid, registered in self.entity_keys.items()
@@ -1177,7 +1742,7 @@ class Manager:
     @callback
     def _registry_changed(self, event):
         if event.data.get("entity_id") in self.entity_keys or event.data.get("changes", {}).get("entity_id") in self.entity_keys:
-            self.hass.async_create_task(self._refresh_environment())
+            self._queue_environment()
 
     @callback
     def _location_changed(self, event):
@@ -1186,7 +1751,17 @@ class Manager:
 
     @callback
     def _timezone_changed(self, event):
-        self.hass.async_create_task(self._refresh_environment())
+        self._queue_environment()
+
+    def _queue_environment(self):
+        self._environment_dirty = True
+        if not self.closed and (not self._environment_task or self._environment_task.done()):
+            self._environment_task = self.hass.async_create_task(self._environment_updates())
+
+    async def _environment_updates(self):
+        while self._environment_dirty and not self.closed:
+            self._environment_dirty = False
+            await self._refresh_environment()
 
     async def _refresh_environment(self):
         async with self.lock:
@@ -1217,6 +1792,7 @@ class Manager:
                         candidate["capabilities"][entry.entity_id] = {**cached, "entity_id": entry.entity_id}
                     changed = True
             if candidate["runtime"]["zone"] != zone_name:
+                candidate["runtime"]["owners"].clear()
                 candidate["runtime"]["zone"] = zone_name
                 now = dt_util.utcnow()
                 candidate["runtime"]["cursor"] = now.isoformat()
@@ -1234,4 +1810,4 @@ class Manager:
             self._zone_name = zone_name
             self._solar.zone = zone
             self._arm()
-            self._notify()
+            self._notify(activity=True)

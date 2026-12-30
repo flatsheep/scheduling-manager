@@ -28,7 +28,7 @@ rules:
     comment: Local helper with no external connection, credentials or user connection parameters.
   test-before-setup: done
   unique-config-entry: done
-  action-exceptions: done
+  action-exceptions: todo
   config-entry-unloading: done
   docs-configuration-parameters: done
   docs-installation-parameters: done
@@ -43,10 +43,10 @@ rules:
     comment: Uses HA's authenticated session; no separate account or credentials exist.
   test-coverage:
     status: todo
-    comment: Latest isolated HA 2026.8.1 result is 96.29% combined line/branch coverage, above the 95.1% CI gate. This checklist does not claim an official quality tier.
+    comment: See TEST_RESULTS.md for version-specific coverage. CI requires 95.1% combined line/branch coverage.
   diagnostics: done
   entity-translations: done
-  exception-translations: done
+  exception-translations: todo
   icon-translations: done
   repair-issues: done
   devices: done

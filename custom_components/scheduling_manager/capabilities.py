@@ -14,6 +14,14 @@ def cache_valid(current, cached, entity_ids=None):
             if entity_ids is None or eid in entity_ids}
 
 
+def bound(hass, setting):
+    """A registry-backed name must still belong to the saved registry row."""
+    if not (identity := setting.get("registry_id")):
+        return True
+    entry = er.async_get(hass).async_get(setting["entity_id"])
+    return entry is not None and entry.id == identity
+
+
 def _one(hass, state, registry):
     attrs = state.attributes
     entry = registry.async_get(state.entity_id)
@@ -39,8 +47,8 @@ def _one(hass, state, registry):
 
 def read_capabilities(hass, cached, entity_ids=None):
     """Full discovery for the editor, direct state lookups for scheduled work."""
-    result = {eid: {**cap, "available": False} for eid, cap in cached.items()
-              if entity_ids is None or eid in entity_ids}
+    result = {eid: {**cached[eid], "available": False}
+              for eid in (cached if entity_ids is None else entity_ids) if eid in cached}
     registry = er.async_get(hass)
     states = hass.states.async_all() if entity_ids is None else (hass.states.get(eid) for eid in entity_ids)
     for state in states:
@@ -52,8 +60,8 @@ def read_capabilities(hass, cached, entity_ids=None):
             continue
         try:
             result[state.entity_id] = _one(hass, state, registry)
-        except (ArithmeticError, TypeError, ValueError) as err:
-            result[state.entity_id] = {**cached.get(state.entity_id, {}), "entity_id": state.entity_id,
+        except (ArithmeticError, TypeError, ValueError):
+            result[state.entity_id] = {"entity_id": state.entity_id,
                 "name": state.attributes.get("friendly_name") or state.entity_id,
-                "available": True, "supported": False, "reason": f"Invalid entity capabilities: {err}"}
+                "available": True, "supported": False, "reason": "Invalid entity capabilities"}
     return result

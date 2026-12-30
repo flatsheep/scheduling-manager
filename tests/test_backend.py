@@ -1,6 +1,7 @@
 """Runs inside real HA release containers, with only mocked climate actions."""
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone, date
+import asyncio
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -214,6 +215,153 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([c['temperature'] for c in self.calls],[21,19,13,13])
         await self.at(0,day=1)
         self.assertEqual([c['temperature'] for c in self.calls],[21,19,13,13])
+
+    async def test_coalesced_drift_and_reentrant_control(self):
+        section, settings = fixture()
+        section['enforcement'] = 'strict'
+        await self.save(section, settings)
+        await self.at(12)
+        eid = 'climate.kitchen'
+        async with self.manager.lock:
+            baseline = len(asyncio.all_tasks())
+            for i in range(300):
+                self.set_state(eid, temperature_value=17 + i % 2)
+            await asyncio.sleep(0)
+            state = self.hass.states.get(eid)
+            self.hass.states.async_set(eid, 'heat', {**state.attributes, 'unrelated': 1})
+            await asyncio.sleep(0)
+            self.assertLessEqual(len(asyncio.all_tasks()), baseline + 1)
+        await self.hass.async_block_till_done()
+        self.assertEqual([call['temperature'] for call in self.calls], [21, 21])
+
+        async def nested(call):
+            self.calls.append(deepcopy(call.data))
+            if call.data['temperature'] == 13:
+                path = self.manager.control_states()[section['id']]['path']
+                async with asyncio.timeout(.1):
+                    await self.manager.set_disabled(path, True)
+
+        self.hass.services.async_register('climate', 'set_temperature', nested)
+        await self.at(16)
+        await self.hass.async_block_till_done()
+        self.assertFalse(self.manager.model['schedules'][0]['enabled'])
+        self.assertFalse(self.manager.snapshot['runtime']['errors'])
+
+    async def test_unavailable_burst_keeps_failed_correction(self):
+        section, settings = fixture()
+        section['enforcement'] = 'strict'
+        await self.save(section, settings)
+        await self.at(12)
+        self.fail_entity = 'climate.kitchen'
+        self.set_state(self.fail_entity, temperature_value=17)
+        await self.hass.async_block_till_done()
+        for _ in range(8):
+            self.hass.states.async_set(self.fail_entity, 'unavailable')
+            self.set_state(self.fail_entity, temperature_value=17)
+        await self.hass.async_block_till_done()
+        self.assertTrue(self.manager.snapshot['runtime']['pending'])
+        self.assertTrue(self.manager.snapshot['runtime']['errors'])
+        self.assertLessEqual(len(self.calls), 3)
+
+    async def test_safe_retry_budget_and_stale_timer(self):
+        section, settings = fixture()
+        key = next(iter(settings))
+        await self.save(section, settings)
+        self.fail_entity = 'climate.kitchen'
+        await self.at(12)
+        seq = self.manager.snapshot['runtime']['pending'][key]['sequence']
+        for _ in range(3):
+            self.manager._retries[key].cancel()
+            self.manager._retry(key, seq)
+            await self.hass.async_block_till_done()
+        self.assertEqual(len(self.calls), 4)
+        self.assertFalse(self.manager._retries)
+        self.fail_entity = None
+        await self.at(16)
+        self.manager._retry(key, seq)
+        await self.hass.async_block_till_done()
+        self.assertEqual([c['temperature'] for c in self.calls], [21, 21, 21, 21, 13])
+
+    async def test_slow_start_superseded_by_stop_before_ack(self):
+        section, settings = fixture()
+        await self.save(section, settings)
+        started, release = asyncio.Event(), asyncio.Event()
+
+        async def slow(call):
+            self.calls.append(dict(call.data))
+            if call.data['temperature'] == 21:
+                started.set()
+                await release.wait()
+                raise RuntimeError('stale failure')
+
+        self.hass.services.async_register('climate', 'set_temperature', slow)
+        await self.hass.async_block_till_done()
+        start = asyncio.create_task(self.at(12))
+        try:
+            async with asyncio.timeout(1):
+                await started.wait()
+                await self.at(16)
+                self.assertEqual(len(self.calls), 1)
+                self.assertEqual(next(iter(self.store.data['runtime']['pending'].values()))['temperature']['value'], 13)
+        finally:
+            release.set()
+            await start
+        await self.hass.async_block_till_done()
+        self.assertEqual([c['temperature'] for c in self.calls], [21, 13])
+        self.assertFalse(self.store.data['runtime']['errors'])
+        self.assertFalse(self.store.data['runtime']['pending'])
+
+    async def test_nested_deferred_control_dispatches_new_intent_after_return(self):
+        section, settings = fixture()
+        await self.save(section, settings)
+        await self.at(12)
+        self.calls.clear()
+
+        async def nested(call):
+            self.calls.append(dict(call.data))
+            if call.data['temperature'] == 13:
+                path = self.manager.control_states()[section['id']]['path']
+                async with asyncio.timeout(.1):
+                    await self.manager.set_disabled(path, False)
+
+        self.hass.services.async_register('climate', 'set_temperature', nested)
+        await self.hass.async_block_till_done()
+        await self.manager.set_section_enabled(1, section['id'], False, defer_dispatch=True)
+        await self.hass.async_block_till_done()
+        self.assertEqual([c['temperature'] for c in self.calls], [13, 21])
+        self.assertFalse(self.store.data['runtime']['pending'])
+        self.assertFalse(self.store.data['runtime']['errors'])
+
+    async def test_unload_limits_inflight_and_retains_unacknowledged_work(self):
+        for i in range(8):
+            section, settings = fixture()
+            eid = f'climate.dummy_{i}'
+            self.set_state(eid)
+            next(iter(settings.values()))['entity_id'] = eid
+            await self.save(section, settings)
+        saturated, release = asyncio.Event(), asyncio.Event()
+
+        async def slow(call):
+            self.calls.append(dict(call.data))
+            if len(self.calls) == 4:
+                saturated.set()
+            await release.wait()
+
+        self.hass.services.async_register('climate', 'set_temperature', slow)
+        await self.hass.async_block_till_done()
+        start = asyncio.create_task(self.at(12))
+        try:
+            async with asyncio.timeout(1):
+                await saturated.wait()
+                stop = asyncio.create_task(self.manager.stop())
+                await asyncio.sleep(0)
+                self.assertFalse(stop.done())
+        finally:
+            release.set()
+            await start
+        await stop
+        self.assertEqual(len(self.calls), 4)
+        self.assertEqual(len(self.store.data['runtime']['pending']), 8)
 
     async def test_dynamic_runtime_save_restart_enable_and_collapsed_end(self):
         section,settings=fixture(start=720,end=960,days=[0,1]);band=section['sub_schedules'][0]['bands'][0]
@@ -721,6 +869,10 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.manager.snapshot['runtime']['pending'])
         self.assertEqual(self.calls[-1]['temperature'], 13)
         self.assertEqual(self.manager.storage_error, 'acknowledgement failed')
+        self.store.async_save = original
+        await self.manager.tick()
+        self.assertFalse(self.manager.snapshot['runtime']['pending'])
+        self.assertEqual(len(self.calls), 1)
 
     async def test_tick_storage_failure_backs_off_without_actions_then_recovers(self):
         section, settings = fixture()

@@ -4,14 +4,16 @@ from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError, Unauthorized
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import device_registry as dr
 from homeassistant.util import slugify
 
-from .const import DOMAIN, SIGNAL
+from .const import DOMAIN, SIGNAL_CONTROLS
+from .dynamic import SOLAR_EVENTS
 from .runtime import ScheduleConfigEntry
 from .scheduler import Manager
 from .validation import Invalid
@@ -32,12 +34,21 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Keep Away's identity and reconcile UUID-backed controls after each Save."""
+    translations = await async_get_translations(hass, hass.config.language, "entity", [DOMAIN])
+    prefix = f"component.{DOMAIN}.entity.switch.disabled_band.state_attributes.start.state."
+    solar_names = {event: translations.get(prefix + event, event) for event in SOLAR_EVENTS}
     async_add_entities([AwaySwitch(entry.runtime_data)])
     entities: dict[str, DisabledSwitch] = {}
+    last: tuple | None = None
 
     @callback
     def sync() -> None:
+        nonlocal last
         targets = entry.runtime_data.control_states()
+        signature = (targets, entry.runtime_data.storage_error)
+        if signature == last:
+            return
+        last = ({key: dict(target) for key, target in targets.items()}, entry.runtime_data.storage_error)
         registry = er.async_get(hass)
         devices = dr.async_get(hass)
         device_ids: dict[str, str] = {}
@@ -87,7 +98,7 @@ async def async_setup_entry(
             if key in entities:
                 entities[key].update_target(target)
             else:
-                entities[key] = DisabledSwitch(entry.runtime_data, key, target)
+                entities[key] = DisabledSwitch(entry.runtime_data, key, target, solar_names)
                 new.append(entities[key])
         if new:
             async_add_entities(new)
@@ -99,7 +110,7 @@ async def async_setup_entry(
             ):
                 devices.async_remove_device(device.id)
 
-    entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL, sync))
+    entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_CONTROLS, sync))
     sync()
 
 
@@ -107,25 +118,33 @@ class DisabledSwitch(SwitchEntity):
     """On means effectively disabled; turning off clears only this object's flag."""
 
     _attr_should_poll = False
-    _attr_icon = "mdi:calendar-remove"
     _attr_has_entity_name = True
 
-    def __init__(self, manager: Manager, key: str, target: dict[str, Any]) -> None:
+    def __init__(
+        self, manager: Manager, key: str, target: dict[str, Any], solar_names: dict[str, str] | None = None
+    ) -> None:
         self.manager = manager
+        self._solar_names = solar_names or {}
         self.key = key
         self.target = target
         self._attr_unique_id = f"{DOMAIN}_disabled_{key}"
         self.entity_id = "switch." + slugify(target["path"])
+        self._attr_translation_key = "disabled_band" if target["kind"] == "band" else "disabled"
+        self._attr_translation_placeholders = self._endpoints(target)
 
-    @property
-    def name(self) -> str:
-        if self.target["kind"] != "band":
-            return "Disabled"
+    def _endpoints(self, target: dict[str, Any]) -> dict[str, str]:
+        """Format name placeholders only; control paths retain the protocol spelling."""
+        if target["kind"] != "band":
+            return {}
 
         def display(value: str) -> str:
-            return value[:2] + ":" + value[2:] if value.isdecimal() else value.replace("-", " ")
+            if value.isdecimal():
+                return value[:2] + ":" + value[2:]
+            event, _, offset = value.partition("-")
+            label = self._solar_names.get(event, event)
+            return label + offset.replace("plus-", " +").replace("minus-", " −")
 
-        return f"Start {display(self.target['start'])} Stop {display(self.target['stop'])} disabled"
+        return {endpoint: display(target[endpoint]) for endpoint in ("start", "stop")}
 
     async def async_added_to_hass(self) -> None:
         """Attach without replacing the registry identity or user customisations."""
@@ -146,6 +165,10 @@ class DisabledSwitch(SwitchEntity):
 
     @callback
     def update_target(self, target: dict[str, Any]) -> None:
+        if any(self.target.get(field) != target.get(field) for field in ("start", "stop")):
+            self._attr_translation_placeholders = self._endpoints(target)
+            # HA caches the formatted name separately from the placeholders.
+            self.__dict__.pop("name", None)
         self.target = target
         if self.hass:
             self.async_write_ha_state()
@@ -167,7 +190,7 @@ class DisabledSwitch(SwitchEntity):
                 raise Invalid("path", "Control no longer exists")
             await self.manager.set_disabled(target["path"], disabled)
         except Invalid as err:
-            raise HomeAssistantError(
+            raise ServiceValidationError(
                 translation_domain=DOMAIN,
                 translation_key="invalid_action",
                 translation_placeholders={"error": str(err)},
@@ -210,7 +233,7 @@ class AwaySwitch(SwitchEntity):
         return {"away_until": self.manager.model["away_until"]} if self.manager.model.get("away_until") else {}
 
     async def async_added_to_hass(self) -> None:
-        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL, self.async_write_ha_state))
+        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_CONTROLS, self.async_write_ha_state))
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self._set(True)
@@ -226,7 +249,7 @@ class AwaySwitch(SwitchEntity):
         try:
             await self.manager.set_away(enabled)
         except Invalid as err:
-            raise HomeAssistantError(
+            raise ServiceValidationError(
                 translation_domain=DOMAIN,
                 translation_key="invalid_action",
                 translation_placeholders={"error": str(err)},

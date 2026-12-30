@@ -678,9 +678,9 @@ var c4 = e4(class extends i5 {
 });
 
 // src/dynamic.ts
-var solarEvents = [["sunrise", "Sunrise"], ["sunset", "Sunset"], ["dawn", "Dawn"], ["dusk", "Dusk"], ["noon", "Solar noon"], ["midnight", "Solar midnight"]];
+var solarEvents = ["sunrise", "sunset", "dawn", "dusk", "noon", "midnight"];
 function validDynamic(value) {
-  return !value || solarEvents.some(([event]) => event === value.event) && Number.isInteger(value.offset) && Math.abs(value.offset) <= 300;
+  return !value || solarEvents.some((event) => event === value.event) && Number.isInteger(value.offset) && Math.abs(value.offset) <= 300;
 }
 function predictedMinute(dynamic, solar = {}) {
   if (!dynamic || !validDynamic(dynamic)) return;
@@ -708,6 +708,514 @@ function solarDate(zone, weekday, date = /* @__PURE__ */ new Date()) {
   return local.toISOString().slice(0, 10);
 }
 
+// src/messages.ts
+var messages = {
+  description: ["Shared schedules with temperature and state editing.", "Programmes partag\xE9s avec r\xE9glage des temp\xE9ratures et des \xE9tats.", "Gemeinsame Zeitpl\xE4ne mit einstellbaren Temperaturen und Zust\xE4nden.", "Horarios compartidos con edici\xF3n de temperaturas y estados.", "Gedeelde schema\u2019s met instelbare temperaturen en toestanden."],
+  language: ["Language", "Langue", "Sprache", "Idioma", "Taal"],
+  preference: ["Applies immediately for your account in this browser.", "Ce choix s\u2019applique imm\xE9diatement \xE0 votre compte dans ce navigateur.", "Gilt sofort f\xFCr dein Konto in diesem Browser.", "Se aplica de inmediato a tu cuenta en este navegador.", "Geldt meteen voor je account in deze browser."],
+  temporary: ["Language changed for this session only.", "Langue modifi\xE9e pour cette session uniquement.", "Sprache nur f\xFCr diese Sitzung ge\xE4ndert.", "El idioma solo se ha cambiado para esta sesi\xF3n.", "De taal is alleen voor deze sessie gewijzigd."],
+  settings: ["Settings", "Param\xE8tres", "Einstellungen", "Ajustes", "Instellingen"],
+  global: ["Global settings", "Param\xE8tres g\xE9n\xE9raux", "Globale Einstellungen", "Ajustes generales", "Algemene instellingen"],
+  scheduleSettings: ["Schedule settings", "Param\xE8tres du programme", "Zeitplaneinstellungen", "Ajustes del horario", "Schema-instellingen"],
+  enforcement: ["Schedule enforcement", "Application du programme", "Einhaltung des Zeitplans", "Cumplimiento del horario", "Schema volgen"],
+  inherit: ["Inherit", "H\xE9riter", "Vorgabe verwenden", "Heredar", "Overnemen"],
+  inheritEnforcement: ["Use the global enforcement setting.", "Appliquer le programme selon le r\xE9glage g\xE9n\xE9ral.", "Die globale Einstellung zur Einhaltung des Zeitplans verwenden.", "Usar el ajuste general de cumplimiento.", "Gebruik de algemene instelling voor het volgen van het schema."],
+  inheritRecovery: ["Use the global recovery setting.", "Utiliser le r\xE9glage g\xE9n\xE9ral de rattrapage.", "Die globale Einstellung zum Nachholen verwenden.", "Usar el ajuste general de recuperaci\xF3n.", "Gebruik de algemene instelling voor het inhalen van acties."],
+  bandEnforcement: ["Use the parent schedule enforcement setting.", "Utiliser le mode d\u2019application d\xE9fini pour ce programme.", "Die Vorgabe des \xFCbergeordneten Zeitplans f\xFCr dieses Zeitfenster verwenden.", "Usar el ajuste de cumplimiento del horario al que pertenece la franja.", "Volg het tijdvak op dezelfde manier als het bovenliggende schema."],
+  bandRecovery: ["Use the parent schedule recovery setting.", "Utiliser le r\xE9glage de rattrapage de ce programme.", "Die Einstellung des \xFCbergeordneten Zeitplans zum Nachholen verwenden.", "Usar el ajuste de recuperaci\xF3n del horario al que pertenece la franja.", "Gebruik de instelling voor het inhalen van acties van het bovenliggende schema."],
+  flexible: ["Flexible", "Souple", "Flexibel", "Flexible", "Flexibel"],
+  flexibleHelp: ["Run scheduled actions at their times. Retain manual changes until the next scheduled action.", "Ex\xE9cuter les actions aux heures pr\xE9vues. Conserver les modifications manuelles jusqu\u2019\xE0 la prochaine action programm\xE9e.", "Aktionen zur geplanten Zeit ausf\xFChren. Manuelle \xC4nderungen bleiben bis zur n\xE4chsten geplanten Aktion bestehen.", "Ejecutar las acciones a la hora prevista y mantener los cambios manuales hasta la siguiente acci\xF3n programada.", "Voer acties op de geplande tijden uit. Handmatige wijzigingen blijven gelden tot de volgende geplande actie."],
+  strict: ["Strict", "Strict", "Strikt", "Estricto", "Strikt"],
+  strictHelp: [
+    "Apply the target immediately when a band is created, enabled or switched to Strict during its active hours. Override manual changes until Stop, even with Recovery disabled.",
+    "Si la plage est en cours, appliquer la consigne d\xE8s sa cr\xE9ation, sa r\xE9activation ou le passage en mode strict. Annuler les modifications manuelles jusqu\u2019\xE0 la fin, m\xEAme si le rattrapage est d\xE9sactiv\xE9.",
+    "W\xE4hrend eines laufenden Zeitfensters gilt der Sollwert sofort beim Anlegen, Aktivieren oder Wechsel zu \u201EStrikt\u201C. Manuelle \xC4nderungen werden bis zum Ende r\xFCckg\xE4ngig gemacht, auch ohne Nachholen verpasster Aktionen.",
+    "Si la franja est\xE1 en curso, aplicar el valor previsto al crearla, activarla o cambiar al modo estricto. Deshacer los cambios manuales hasta el fin de la franja, incluso con la recuperaci\xF3n desactivada.",
+    "Pas de ingestelde waarde direct toe als je een lopend tijdvak aanmaakt, inschakelt of op Strikt zet. Draai handmatige wijzigingen terug tot het einde van het tijdvak, ook als gemiste acties niet worden ingehaald."
+  ],
+  recovery: ["Recovery", "Rattrapage", "Verpasste Aktionen nachholen", "Recuperaci\xF3n", "Gemiste acties inhalen"],
+  enabled: ["Enabled", "Activ\xE9", "Aktiviert", "Activado", "Ingeschakeld"],
+  disabled: ["Disabled", "D\xE9sactiv\xE9", "Deaktiviert", "Desactivado", "Uitgeschakeld"],
+  recoverHelp: ["Catch up only on a missed scheduled action after restart or reconnection. If it already ran, retain manual changes in Flexible mode.", "Apr\xE8s un red\xE9marrage ou une reconnexion, rattraper uniquement les actions manqu\xE9es. Si l\u2019action a d\xE9j\xE0 eu lieu, conserver les modifications manuelles en mode souple.", "Nach einem Neustart oder einer erneuten Verbindung nur verpasste Aktionen nachholen. Wurde die Aktion bereits ausgef\xFChrt, bleiben manuelle \xC4nderungen im flexiblen Modus erhalten.", "Tras reiniciar o volver a conectarse, recuperar solo las acciones omitidas. Si la acci\xF3n ya se ejecut\xF3, conservar los cambios manuales en modo flexible.", "Haal na een herstart of opnieuw verbinden alleen gemiste acties in. Is de actie al uitgevoerd, dan blijven handmatige wijzigingen in de flexibele modus behouden."],
+  skipHelp: ["Skip missed scheduled actions and wait for the next scheduled action.", "Ignorer les actions manqu\xE9es et attendre la prochaine action programm\xE9e.", "Verpasste Aktionen \xFCberspringen und auf die n\xE4chste geplante Aktion warten.", "Omitir las acciones que no se ejecutaron a tiempo y esperar a la siguiente acci\xF3n programada.", "Sla gemiste acties over en wacht op de volgende geplande actie."],
+  recurrence: ["Recurrence", "R\xE9p\xE9tition", "Wiederholung", "Repetici\xF3n", "Herhaling"],
+  recurring: ["Recurring", "R\xE9currente", "Wiederkehrend", "Recurrente", "Terugkerend"],
+  repeatHelp: ["Repeats on the selected days.", "Se r\xE9p\xE8te les jours s\xE9lectionn\xE9s.", "Wird an den ausgew\xE4hlten Tagen wiederholt.", "Se repite los d\xEDas seleccionados.", "Wordt op de gekozen dagen herhaald."],
+  once: ["One-off", "Ponctuelle", "Einmalig", "Una sola vez", "Eenmalig"],
+  onceHelp: ["Runs once on the next eligible date, then is removed after Stop completes.", "S\u2019ex\xE9cute une seule fois \xE0 la prochaine date possible, puis est supprim\xE9e une fois l\u2019action de fin termin\xE9e.", "Wird am n\xE4chsten passenden Tag einmal ausgef\xFChrt und nach Abschluss der Stoppaktion entfernt.", "Se ejecuta una vez en la pr\xF3xima fecha v\xE1lida y se elimina al completarse la acci\xF3n de fin.", "Wordt \xE9\xE9n keer uitgevoerd op de eerstvolgende geldige datum en verwijderd zodra de stopactie is voltooid."],
+  save: ["Save", "Enregistrer", "Speichern", "Guardar", "Opslaan"],
+  cancel: ["Cancel", "Annuler", "Abbrechen", "Cancelar", "Annuleren"],
+  apply: ["Apply", "Appliquer", "\xDCbernehmen", "Aplicar", "Toepassen"],
+  add: ["Add", "Ajouter", "Hinzuf\xFCgen", "A\xF1adir", "Toevoegen"],
+  done: ["Done", "Termin\xE9", "Fertig", "Listo", "Klaar"],
+  ok: ["OK", "OK", "OK", "Aceptar", "OK"],
+  yes: ["Yes", "Oui", "Ja", "S\xED", "Ja"],
+  no: ["No", "Non", "Nein", "No", "Nee"],
+  confirm: ["Confirm action", "Confirmer l\u2019action", "Aktion best\xE4tigen", "Confirmar acci\xF3n", "Actie bevestigen"],
+  discard: ["Discard these unsaved changes?", "Abandonner les modifications non enregistr\xE9es ?", "Ungespeicherte \xC4nderungen verwerfen?", "\xBFDescartar los cambios sin guardar?", "Niet-opgeslagen wijzigingen weggooien?"],
+  loading: ["Loading Visual Scheduler\u2026", "Chargement de Visual Scheduler\u2026", "Visual Scheduler wird geladen\u2026", "Cargando Visual Scheduler\u2026", "Visual Scheduler wordt geladen\u2026"],
+  waiting: ["Waiting for Visual Scheduler to finish starting. Retrying automatically\u2026", "En attente du d\xE9marrage de Visual Scheduler. Nouvelle tentative automatique\u2026", "Warten auf den Start von Visual Scheduler. Automatischer Neuversuch\u2026", "Esperando a que se inicie Visual Scheduler. Se reintentar\xE1 autom\xE1ticamente\u2026", "Wachten tot Visual Scheduler is gestart. Er wordt automatisch opnieuw geprobeerd\u2026"],
+  reconnect: ["Unable to connect to Visual Scheduler. Retrying automatically\u2026 ({error})", "Connexion \xE0 Visual Scheduler impossible. Nouvelle tentative automatique\u2026 ({error})", "Keine Verbindung zu Visual Scheduler. Automatischer Neuversuch\u2026 ({error})", "No se puede conectar con Visual Scheduler. Se reintentar\xE1 autom\xE1ticamente\u2026 ({error})", "Kan geen verbinding maken met Visual Scheduler. Er wordt automatisch opnieuw geprobeerd\u2026 ({error})"],
+  reloadNotice: ["Reload the dashboard to use Visual Scheduler {version}.", "Rechargez le tableau de bord pour utiliser Visual Scheduler {version}.", "Lade das Dashboard neu, um Visual Scheduler {version} zu verwenden.", "Recarga el panel para usar Visual Scheduler {version}.", "Laad het dashboard opnieuw om Visual Scheduler {version} te gebruiken."],
+  finishEdit: ["Save or cancel your schedule edits first.", "Enregistrez ou annulez d\u2019abord vos modifications.", "Speichere oder verwirf zuerst deine \xC4nderungen.", "Primero guarda o cancela los cambios del horario.", "Sla eerst je wijzigingen op of annuleer ze."],
+  finishAction: ["Finish the current action first.", "Terminez d\u2019abord l\u2019action en cours.", "Schlie\xDFe zuerst die aktuelle Aktion ab.", "Primero termina la acci\xF3n actual.", "Rond eerst de huidige actie af."],
+  reload: ["Reload dashboard", "Recharger le tableau de bord", "Dashboard neu laden", "Recargar panel", "Dashboard opnieuw laden"],
+  storage: ["Storage: {error}", "Stockage : {error}", "Speicher: {error}", "Almacenamiento: {error}", "Opslag: {error}"],
+  unconfirmed: ["Save could not be verified", "Enregistrement non v\xE9rifi\xE9", "Speichern nicht best\xE4tigt", "No se pudo verificar el guardado", "Opslaan niet bevestigd"],
+  replacement: ["Entity replaced or missing. Check the saved target.", "Entit\xE9 remplac\xE9e ou absente. V\xE9rifiez la cible.", "Entit\xE4t ersetzt oder fehlt. Ziel pr\xFCfen.", "Entidad reemplazada o ausente. Compruebe el destino.", "Entiteit vervangen of ontbreekt. Controleer het doel."],
+  feedbackPaused: ["Corrections paused: repeated changes", "Corrections suspendues : changements r\xE9p\xE9t\xE9s", "Korrekturen pausiert: wiederholte \xC4nderungen", "Correcciones pausadas: cambios repetidos", "Correcties gepauzeerd: herhaalde wijzigingen"],
+  pendingTarget: ["Target unavailable or invalid; action pending", "Cible indisponible ou invalide ; action en attente", "Ziel nicht verf\xFCgbar oder ung\xFCltig; Aktion ausstehend", "Destino no disponible o no v\xE1lido; acci\xF3n pendiente", "Doel niet beschikbaar of ongeldig; actie in behandeling"],
+  failedAction: ["Action failed", "\xC9chec de l\u2019action", "Aktion fehlgeschlagen", "Acci\xF3n fallida", "Actie mislukt"],
+  rebind: ["Bind replacement", "Associer le remplacement", "Ersatz zuordnen", "Vincular reemplazo", "Vervanger koppelen"],
+  confirmRebind: ["Use the new {id} in all schedules for future actions? Old Stops stay with the original entity.", "Utiliser le nouveau {id} pour les actions futures de tous les programmes ? Les arr\xEAts pr\xE9c\xE9dents restent li\xE9s \xE0 l\u2019ancienne entit\xE9.", "Neues {id} in allen Zeitpl\xE4nen f\xFCr k\xFCnftige Aktionen verwenden? Alte Stopps bleiben beim bisherigen Ziel.", "\xBFUsar el nuevo {id} en todos los horarios para futuras acciones? Las paradas anteriores siguen vinculadas a la entidad original.", "De nieuwe {id} voor toekomstige acties in alle schema\u2019s gebruiken? Eerdere stops blijven bij de vorige entiteit."],
+  updating: ["Updating devices\u2026", "Mise \xE0 jour des appareils\u2026", "Ger\xE4te werden aktualisiert\u2026", "Actualizando dispositivos\u2026", "Apparaten worden bijgewerkt\u2026"],
+  stale: ["Saved state changed elsewhere. Your unsaved changes are retained. Cancel and reopen to reload before saving.", "Les donn\xE9es ont \xE9t\xE9 modifi\xE9es ailleurs. Vos modifications sont conserv\xE9es. Annulez puis rouvrez l\u2019\xE9diteur pour actualiser les donn\xE9es avant d\u2019enregistrer.", "Die gespeicherten Daten wurden anderweitig ge\xE4ndert. Deine \xC4nderungen bleiben erhalten. Brich ab und \xF6ffne den Editor erneut, um vor dem Speichern die aktuellen Daten zu laden.", "Los datos guardados han cambiado en otro lugar. Tus cambios se conservan. Cancela y vuelve a abrir el editor para actualizar los datos antes de guardar.", "De opgeslagen gegevens zijn elders gewijzigd. Je wijzigingen zijn behouden. Annuleer en open de editor opnieuw om de nieuwste gegevens te laden voordat je opslaat."],
+  empty: ["Add a schedule to begin.", "Ajoutez un programme pour commencer.", "F\xFCge zuerst einen Zeitplan hinzu.", "A\xF1ade un horario para empezar.", "Voeg een schema toe om te beginnen."],
+  noMatch: ["No schedules match this filter.", "Aucun programme ne correspond \xE0 ce filtre.", "Kein Zeitplan entspricht diesem Filter.", "Ning\xFAn horario coincide con este filtro.", "Geen enkel schema voldoet aan dit filter."],
+  showAll: ["Show all", "Tout afficher", "Alle anzeigen", "Mostrar todo", "Alles tonen"],
+  hideAll: ["Hide all", "Tout masquer", "Alle ausblenden", "Ocultar todo", "Alles verbergen"],
+  showCategories: ["Show all categories", "Afficher toutes les cat\xE9gories", "Alle Kategorien anzeigen", "Mostrar todas las categor\xEDas", "Alle categorie\xEBn tonen"],
+  hideCategories: ["Hide all categories", "Masquer toutes les cat\xE9gories", "Alle Kategorien ausblenden", "Ocultar todas las categor\xEDas", "Alle categorie\xEBn verbergen"],
+  filter: ["Filter", "Filtrer", "Filter", "Filtrar", "Filter"],
+  filters: ["Filter schedules", "Filtrer les programmes", "Zeitpl\xE4ne filtern", "Filtrar horarios", "Schema\u2019s filteren"],
+  clear: ["Clear schedule filters", "Effacer les filtres", "Zeitplanfilter l\xF6schen", "Borrar filtros de horarios", "Schemafilters wissen"],
+  categories: ["Categories", "Cat\xE9gories", "Kategorien", "Categor\xEDas", "Categorie\xEBn"],
+  areas: ["Areas", "Pi\xE8ces", "Bereiche", "\xC1reas", "Ruimtes"],
+  floors: ["Floors", "\xC9tages", "Etagen", "Plantas", "Verdiepingen"],
+  activity: ["Running now", "En cours", "Derzeit aktiv", "En ejecuci\xF3n", "Nu actief"],
+  selectAll: ["Select all", "Tout s\xE9lectionner", "Alle ausw\xE4hlen", "Seleccionar todo", "Alles selecteren"],
+  allCategories: ["Select all categories", "S\xE9lectionner toutes les cat\xE9gories", "Alle Kategorien ausw\xE4hlen", "Seleccionar todas las categor\xEDas", "Alle categorie\xEBn selecteren"],
+  allAreas: ["Select all areas", "S\xE9lectionner toutes les pi\xE8ces", "Alle Bereiche ausw\xE4hlen", "Seleccionar todas las \xE1reas", "Alle ruimtes selecteren"],
+  allFloors: ["Select all floors", "S\xE9lectionner tous les \xE9tages", "Alle Etagen ausw\xE4hlen", "Seleccionar todas las plantas", "Alle verdiepingen selecteren"],
+  allActivity: ["Select all statuses", "S\xE9lectionner tous les \xE9tats", "Alle Status ausw\xE4hlen", "Seleccionar todos los estados", "Alle statussen selecteren"],
+  noArea: ["No Area", "Sans pi\xE8ce", "Kein Bereich", "Sin \xE1rea", "Geen ruimte"],
+  noFloor: ["No Floor", "Sans \xE9tage", "Keine Etage", "Sin planta", "Geen verdieping"],
+  activeNow: ["Active now", "Actif actuellement", "Jetzt aktiv", "Activo ahora", "Nu actief"],
+  inactiveNow: ["Inactive now", "Inactif actuellement", "Jetzt inaktiv", "Inactivo ahora", "Nu inactief"],
+  unassigned: ["Unassigned", "Sans cat\xE9gorie", "Nicht zugewiesen", "Sin asignar", "Niet toegewezen"],
+  category: ["Category", "Cat\xE9gorie", "Kategorie", "Categor\xEDa", "Categorie"],
+  categoryName: ["Category: {name}", "Cat\xE9gorie : {name}", "Kategorie: {name}", "Categor\xEDa: {name}", "Categorie: {name}"],
+  assign: ["Assign category", "Attribuer une cat\xE9gorie", "Kategorie zuweisen", "Asignar categor\xEDa", "Categorie toewijzen"],
+  scheduleCategory: ["Schedule category", "Cat\xE9gorie du programme", "Zeitplankategorie", "Categor\xEDa del horario", "Schemacategorie"],
+  newCategory: ["New category", "Nouvelle cat\xE9gorie", "Neue Kategorie", "Nueva categor\xEDa", "Nieuwe categorie"],
+  createCategory: ["Create new category\u2026", "Cr\xE9er une cat\xE9gorie\u2026", "Neue Kategorie erstellen\u2026", "Crear una categor\xEDa\u2026", "Nieuwe categorie maken\u2026"],
+  expand: ["Expand {name} category", "D\xE9velopper la cat\xE9gorie {name}", "Kategorie {name} aufklappen", "Expandir categor\xEDa {name}", "Categorie {name} uitvouwen"],
+  collapse: ["Collapse {name} category", "R\xE9duire la cat\xE9gorie {name}", "Kategorie {name} einklappen", "Contraer categor\xEDa {name}", "Categorie {name} samenvouwen"],
+  schedules: ["{name} schedules", "Programmes de la cat\xE9gorie {name}", "Zeitpl\xE4ne der Kategorie {name}", "Horarios de {name}", "Schema\u2019s in {name}"],
+  activeOne: ["{count} active schedule", "{count} programme actif", "{count} aktiver Zeitplan", "{count} horario activo", "{count} actief schema"],
+  activeOther: ["{count} active schedules", "{count} programmes actifs", "{count} aktive Zeitpl\xE4ne", "{count} horarios activos", "{count} actieve schema\u2019s"],
+  schedule: ["Schedule", "Programme", "Zeitplan", "Horario", "Schema"],
+  editor: ["Schedule editor", "\xC9diteur de programme", "Zeitplan bearbeiten", "Editor de horarios", "Schema bewerken"],
+  newSchedule: ["New schedule", "Nouveau programme", "Neuer Zeitplan", "Nuevo horario", "Nieuw schema"],
+  noSchedule: ["No Schedule", "Aucun programme", "Kein Zeitplan", "Sin horario", "Geen schema"],
+  scheduleName: ["Schedule name", "Nom du programme", "Name des Zeitplans", "Nombre del horario", "Schemanaam"],
+  name: ["Name", "Nom", "Name", "Nombre", "Naam"],
+  rename: ["Rename section", "Renommer le programme", "Zeitplan umbenennen", "Cambiar nombre del horario", "Schema hernoemen"],
+  edit: ["Edit {name}", "Modifier {name}", "{name} bearbeiten", "Editar {name}", "{name} bewerken"],
+  removeSchedule: ["Delete section", "Supprimer le programme", "Zeitplan l\xF6schen", "Eliminar horario", "Schema verwijderen"],
+  deleteSchedule: ["Delete schedule section", "Supprimer ce programme", "Diesen Zeitplan l\xF6schen", "Eliminar este horario", "Dit schema verwijderen"],
+  confirmSchedule: ["Delete this whole section on Save?", "Supprimer tout le programme lors de l\u2019enregistrement ?", "Beim Speichern den gesamten Zeitplan l\xF6schen?", "\xBFEliminar todo el horario al guardar?", "Dit hele schema verwijderen bij het opslaan?"],
+  deleting: ["Section pending deletion. Save commits; Cancel restores.", "Suppression du programme en attente. Enregistrez pour confirmer ou annulez pour le r\xE9tablir.", "Zeitplan zum L\xF6schen vorgemerkt. Speichern best\xE4tigt, Abbrechen stellt ihn wieder her.", "Horario marcado para eliminar. Guarda para confirmar o cancela para restaurarlo.", "Schema gemarkeerd voor verwijdering. Sla op om te bevestigen of annuleer om te herstellen."],
+  order: ["Schedule order", "Ordre des programmes", "Reihenfolge der Zeitpl\xE4ne", "Orden de los horarios", "Volgorde van schema\u2019s"],
+  up: ["Move schedule up", "Monter le programme", "Zeitplan nach oben verschieben", "Subir horario", "Schema omhoog verplaatsen"],
+  down: ["Move schedule down", "Descendre le programme", "Zeitplan nach unten verschieben", "Bajar horario", "Schema omlaag verplaatsen"],
+  upHint: ["Move up within this category", "Monter dans cette cat\xE9gorie", "In dieser Kategorie nach oben verschieben", "Subir en esta categor\xEDa", "Omhoog binnen deze categorie"],
+  downHint: ["Move down within this category", "Descendre dans cette cat\xE9gorie", "In dieser Kategorie nach unten verschieben", "Bajar en esta categor\xEDa", "Omlaag binnen deze categorie"],
+  enable: ["Enable", "Activer", "Aktivieren", "Activar", "Inschakelen"],
+  disable: ["Disable", "D\xE9sactiver", "Deaktivieren", "Desactivar", "Uitschakelen"],
+  enableName: ["Enable {name}", "Activer {name}", "{name} aktivieren", "Activar {name}", "{name} inschakelen"],
+  disableName: ["Disable {name}", "D\xE9sactiver {name}", "{name} deaktivieren", "Desactivar {name}", "{name} uitschakelen"],
+  disableHint: ["Suspend this schedule; climate entities receive setback", "Suspendre le programme et appliquer la temp\xE9rature r\xE9duite aux thermostats", "Zeitplan aussetzen und Thermostate auf die Absenktemperatur stellen", "Suspender el horario y aplicar la temperatura reducida a los termostatos", "Onderbreek dit schema en stel de thermostaten in op de verlaagde temperatuur"],
+  enableHint: ["Resume this schedule; apply active start values", "Reprendre le programme et appliquer les valeurs de d\xE9but des plages actives", "Zeitplan fortsetzen und Startwerte aktiver Zeitfenster anwenden", "Reanudar el horario y aplicar los valores iniciales de las franjas activas", "Hervat dit schema en pas de startwaarden van actieve tijdvakken toe"],
+  scheduleDisabled: ["Schedule disabled.", "Programme d\xE9sactiv\xE9.", "Zeitplan deaktiviert.", "Horario desactivado.", "Schema uitgeschakeld."],
+  // Away and manual runs
+  away: ["Away", "Absence", "Abwesenheit", "Ausente", "Afwezig"],
+  awayMode: ["Away mode", "Mode absence", "Abwesenheitsmodus", "Modo ausente", "Afwezigheidsmodus"],
+  setAway: ["Set Away mode", "Configurer le mode absence", "Abwesenheitsmodus einstellen", "Configurar el modo ausente", "Afwezigheidsmodus instellen"],
+  awayIndefinite: ["Away until you turn it off", "Mode absence jusqu\u2019\xE0 sa d\xE9sactivation", "Abwesend bis zum Ausschalten", "Ausente hasta que lo desactives", "Afwezig tot je dit uitschakelt"],
+  awayUntilDate: ["Away until {date}", "Absence jusqu\u2019au {date}", "Abwesend bis {date}", "Ausente hasta {date}", "Afwezig tot {date}"],
+  untilDate: ["Until {date}", "Jusqu\u2019au {date}", "Bis {date}", "Hasta {date}", "Tot {date}"],
+  awayParticipation: ["Schedule Away participation", "Participation au mode absence", "Zeitplan im Abwesenheitsmodus", "Participaci\xF3n en el modo ausente", "Schema bij afwezigheid"],
+  included: ["Away included", "Absence prise en compte", "Bei Abwesenheit pausieren", "Pausar en modo ausente", "Pauze bij afwezigheid"],
+  excluded: ["Away excluded", "Absence ignor\xE9e", "Abwesenheit ignorieren", "Ignorar modo ausente", "Afwezigheid negeren"],
+  // Short editor captions. The tooltips and dialogs retain the full wording.
+  includedShort: ["Away included", "Absence : pause", "Abwesend: Pause", "Ausente: pausa", "Afwezig: pauze"],
+  excludedShort: ["Away excluded", "Absence ignor\xE9e", "Abwesend: normal", "Ausente: normal", "Afwezig: normaal"],
+  manualShort: ["Manual Activation", "Manuel", "Manuell", "Manual", "Handmatig"],
+  awayPaused: ["Away active \u2014 normal transitions are suspended.", "Mode absence actif : les actions habituelles sont suspendues.", "Abwesenheitsmodus aktiv \u2013 regul\xE4re Aktionen sind ausgesetzt.", "Modo ausente activo: las acciones habituales est\xE1n suspendidas.", "Afwezigheidsmodus actief: normale acties zijn onderbroken."],
+  awayHelp: ["Starts now. Choose when normal scheduling resumes.", "Le mode s\u2019active maintenant. Choisissez quand reprendre les programmes.", "Beginnt jetzt. W\xE4hle, wann die Zeitpl\xE4ne fortgesetzt werden.", "Empieza ahora. Elige cu\xE1ndo se reanuda la programaci\xF3n habitual.", "Begint nu. Kies wanneer de normale planning wordt hervat."],
+  awayNow: ["Away now", "Absent maintenant", "Jetzt abwesend", "Ausente ahora", "Nu afwezig"],
+  now: ["Now", "Maintenant", "Jetzt", "Ahora", "Nu"],
+  untilOff: ["Until I turn it off", "Jusqu\u2019\xE0 d\xE9sactivation manuelle", "Bis ich den Modus ausschalte", "Hasta que lo desactive", "Tot ik dit uitschakel"],
+  awayUntil: ["Away until", "Absent jusqu\u2019\xE0", "Abwesend bis", "Ausente hasta", "Afwezig tot"],
+  until: ["Until\u2026", "Jusqu\u2019au\u2026", "Bis\u2026", "Hasta\u2026", "Tot\u2026"],
+  autoReturn: ["Return automatically", "Reprise automatique", "Automatisch fortsetzen", "Reanudar autom\xE1ticamente", "Automatisch hervatten"],
+  returnTime: ["Return date and time", "Date et heure de retour", "Datum und Uhrzeit der R\xFCckkehr", "Fecha y hora de regreso", "Datum en tijd van terugkomst"],
+  awayReturn: ["Away return date and time", "Date et heure de fin du mode absence", "Ende der Abwesenheit: Datum und Uhrzeit", "Fecha y hora de fin del modo ausente", "Einde afwezigheid: datum en tijd"],
+  timezone: ["Times use {zone}.", "Fuseau horaire : {zone}.", "Zeitzone: {zone}.", "Zona horaria: {zone}.", "Tijdzone: {zone}."],
+  turnOff: ["Turn Away off", "D\xE9sactiver le mode absence", "Abwesenheit beenden", "Desactivar modo ausente", "Afwezigheid uitschakelen"],
+  updateAway: ["Update Away", "Modifier l\u2019absence", "Abwesenheit aktualisieren", "Actualizar ausencia", "Afwezigheid bijwerken"],
+  enableAway: ["Enable Away", "Activer le mode absence", "Abwesenheit aktivieren", "Activar modo ausente", "Afwezigheid inschakelen"],
+  settingAway: ["Setting Away\u2026", "Activation du mode absence\u2026", "Abwesenheit wird eingestellt\u2026", "Configurando el modo ausente\u2026", "Afwezigheid wordt ingesteld\u2026"],
+  resuming: ["Resuming active schedules\u2026", "Reprise des programmes actifs\u2026", "Aktive Zeitpl\xE4ne werden fortgesetzt\u2026", "Reanudando horarios activos\u2026", "Actieve schema\u2019s worden hervat\u2026"],
+  manual: ["Manual Activation", "Activation manuelle", "Manuelle Aktivierung", "Activaci\xF3n manual", "Handmatig activeren"],
+  activateNow: ["Activate Now", "Activer maintenant", "Jetzt aktivieren", "Activar ahora", "Nu activeren"],
+  activateName: ["Activate Now: {name}", "Activer maintenant : {name}", "Jetzt aktivieren: {name}", "Activar ahora: {name}", "Nu activeren: {name}"],
+  activate: ["Activate", "Activer", "Aktivieren", "Activar", "Activeren"],
+  remaining: ["{time} remaining.", "Temps restant : {time}.", "Restzeit: {time}.", "Tiempo restante: {time}.", "Nog {time}."],
+  endManual: ["Press to end manual activation.", "Appuyez pour arr\xEAter l\u2019activation manuelle.", "Dr\xFCcken, um die manuelle Aktivierung zu beenden.", "Pulsa para finalizar la activaci\xF3n manual.", "Druk om de handmatige activering te be\xEBindigen."],
+  endHint: ["{time} remaining \xB7 End manual activation", "Temps restant : {time} \xB7 Arr\xEAter l\u2019activation manuelle", "Restzeit: {time} \xB7 Manuelle Aktivierung beenden", "Quedan {time} \xB7 Finalizar activaci\xF3n manual", "Nog {time} \xB7 Handmatige activering be\xEBindigen"],
+  denied: ["You do not have permission to control this schedule", "Vous n\u2019avez pas l\u2019autorisation de commander ce programme", "Du darfst diesen Zeitplan nicht steuern", "No tienes permiso para controlar este horario", "Je hebt geen toestemming om dit schema te bedienen"],
+  enableFirst: ["Enable this schedule first", "Activez d\u2019abord ce programme", "Aktiviere zuerst diesen Zeitplan", "Primero habilita este horario", "Schakel eerst dit schema in"],
+  suspended: ["This schedule is suspended by Away", "Le mode absence suspend ce programme", "Dieser Zeitplan ist wegen Abwesenheit ausgesetzt", "El modo ausente ha suspendido este horario", "Dit schema is onderbroken wegens afwezigheid"],
+  alreadyActive: ["Schedule active already, this feature is to activate a schedule that is not active", "Ce programme est d\xE9j\xE0 actif. Seuls les programmes inactifs peuvent \xEAtre lanc\xE9s manuellement.", "Dieser Zeitplan ist bereits aktiv. Nur inaktive Zeitpl\xE4ne lassen sich manuell starten.", "Este horario ya est\xE1 activo. Solo puedes iniciar manualmente un horario inactivo.", "Dit schema is al actief. Je kunt alleen een inactief schema handmatig starten."],
+  duration: ["Default duration", "Dur\xE9e par d\xE9faut", "Standarddauer", "Duraci\xF3n predeterminada", "Standaardduur"],
+  activateFor: ["Activate for", "Activer pendant", "Aktivieren f\xFCr", "Activar durante", "Activeren voor"],
+  off: ["Off", "D\xE9sactiv\xE9e", "Aus", "Desactivada", "Uit"],
+  prompt: ["Selectable on activation", "Choisir \xE0 l\u2019activation", "Beim Aktivieren ausw\xE4hlen", "Elegir al activar", "Kiezen bij activering"],
+  minutes: ["{n}m", "{n} min", "{n} Min.", "{n} min", "{n} min"],
+  hoursShort: ["{n}h", "{n}h", "{n}h", "{n}h", "{n}u"],
+  minutesShort: ["{n}m", "{n}m", "{n}m", "{n}m", "{n}m"],
+  // Entity editor and predefined HA states (never custom options or text)
+  entity: ["Entity", "Entit\xE9", "Entit\xE4t", "Entidad", "Entiteit"],
+  addEntity: ["Add entity", "Ajouter une entit\xE9", "Entit\xE4t hinzuf\xFCgen", "A\xF1adir entidad", "Entiteit toevoegen"],
+  loadingEntities: ["Loading entities\u2026", "Chargement des entit\xE9s\u2026", "Entit\xE4ten werden geladen\u2026", "Cargando entidades\u2026", "Entiteiten laden\u2026"],
+  noEntities: ["No more supported entities are available.", "Aucune autre entit\xE9 compatible n\u2019est disponible.", "Keine weiteren unterst\xFCtzten Entit\xE4ten verf\xFCgbar.", "No hay m\xE1s entidades compatibles disponibles.", "Er zijn geen andere ondersteunde entiteiten beschikbaar."],
+  clearEntity: ["Clear selection", "Effacer la s\xE9lection", "Auswahl l\xF6schen", "Borrar selecci\xF3n", "Selectie wissen"],
+  entityType: ["Entity type", "Type d\u2019entit\xE9", "Entit\xE4tstyp", "Tipo de entidad", "Entiteitstype"],
+  area: ["Area", "Pi\xE8ce", "Bereich", "\xC1rea", "Ruimte"],
+  all: ["All", "Tous", "Alle", "Todos", "Alle"],
+  filterBy: ["Filter by", "Filtrer par", "Filtern nach", "Filtrar por", "Filteren op"],
+  allAreaChoices: ["All areas", "Toutes les pi\xE8ces", "Alle Bereiche", "Todas las \xE1reas", "Alle ruimtes"],
+  allTypeChoices: ["All types", "Tous les types", "Alle Typen", "Todos los tipos", "Alle typen"],
+  noEntityMatches: ["No available entities match these filters.", "Aucune entit\xE9 disponible ne correspond \xE0 ces filtres.", "Keine verf\xFCgbare Entit\xE4t entspricht diesen Filtern.", "Ninguna entidad disponible coincide con estos filtros.", "Geen beschikbare entiteiten voldoen aan deze filters."],
+  entityFilteredOut: ["Selection cleared: the entity no longer matches.", "S\xE9lection effac\xE9e : l\u2019entit\xE9 ne correspond plus aux filtres.", "Auswahl aufgehoben: Die Entit\xE4t passt nicht mehr zu den Filtern.", "Se ha borrado la selecci\xF3n porque la entidad ya no coincide.", "Selectie gewist: de entiteit voldoet niet meer aan de filters."],
+  removeEntity: ["Remove entity from section", "Retirer l\u2019entit\xE9 du programme", "Entit\xE4t aus dem Zeitplan entfernen", "Quitar entidad del horario", "Entiteit uit schema verwijderen"],
+  remove: ["Remove {name}", "Retirer {name}", "{name} entfernen", "Quitar {name}", "{name} verwijderen"],
+  confirmEntity: ["Remove this entity on Save?", "Retirer cette entit\xE9 lors de l\u2019enregistrement ?", "Diese Entit\xE4t beim Speichern entfernen?", "\xBFQuitar esta entidad al guardar?", "Deze entiteit verwijderen bij het opslaan?"],
+  entitiesOne: ["{count} entity", "{count} entit\xE9", "{count} Entit\xE4t", "{count} entidad", "{count} entiteit"],
+  entitiesOther: ["{count} entities", "{count} entit\xE9s", "{count} Entit\xE4ten", "{count} entidades", "{count} entiteiten"],
+  entities: ["{name} entities", "Entit\xE9s de {name}", "Entit\xE4ten von {name}", "Entidades de {name}", "Entiteiten van {name}"],
+  scrollUp: ["Scroll {name} entities up", "Faire d\xE9filer les entit\xE9s de {name} vers le haut", "Entit\xE4ten von {name} nach oben scrollen", "Desplazar hacia arriba las entidades de {name}", "Omhoog scrollen door entiteiten van {name}"],
+  scrollDown: ["Scroll {name} entities down", "Faire d\xE9filer les entit\xE9s de {name} vers le bas", "Entit\xE4ten von {name} nach unten scrollen", "Desplazar hacia abajo las entidades de {name}", "Omlaag scrollen door entiteiten van {name}"],
+  search: ["Search", "Rechercher", "Suche", "Buscar", "Zoeken"],
+  searchEntities: ["Search entities", "Rechercher des entit\xE9s", "Entit\xE4ten suchen", "Buscar entidades", "Entiteiten zoeken"],
+  unavailable: ["Unavailable", "Indisponible", "Nicht verf\xFCgbar", "No disponible", "Niet beschikbaar"],
+  cached: ["Unavailable \xB7 cached settings", "Indisponible \xB7 r\xE9glages m\xE9moris\xE9s", "Nicht verf\xFCgbar \xB7 gespeicherte Einstellungen", "No disponible \xB7 ajustes en cach\xE9", "Niet beschikbaar \xB7 opgeslagen instellingen"],
+  temperature: ["Edit temperature", "Modifier la temp\xE9rature", "Temperatur \xE4ndern", "Editar temperatura", "Temperatuur wijzigen"],
+  target: ["Target", "Consigne", "Solltemperatur", "Temperatura objetivo", "Streeftemperatuur"],
+  setback: ["Setback", "Temp\xE9rature r\xE9duite", "Absenktemperatur", "Temperatura reducida", "Verlaagde temperatuur"],
+  shared: ["Shared setback", "Temp\xE9rature r\xE9duite partag\xE9e", "Gemeinsame Absenktemperatur", "Temperatura reducida compartida", "Gedeelde verlaagde temperatuur"],
+  forEntity: ["{label} for {name}", "{label} pour {name}", "{label} f\xFCr {name}", "{label} de {name}", "{label} voor {name}"],
+  share: ["Share setback across schedules", "Partager la temp\xE9rature r\xE9duite entre les programmes", "Absenktemperatur f\xFCr mehrere Zeitpl\xE4ne verwenden", "Compartir la temperatura reducida entre horarios", "Verlaagde temperatuur delen tussen schema\u2019s"],
+  sharedHelp: ["Changes apply to schedules that opt in.", "Les modifications s\u2019appliquent aux programmes qui partagent cette valeur.", "\xC4nderungen gelten f\xFCr alle Zeitpl\xE4ne, die diesen Wert teilen.", "Los cambios se aplican a los horarios que comparten este valor.", "Wijzigingen gelden voor alle schema\u2019s die deze waarde delen."],
+  localHelp: ["Only this schedule.", "Uniquement ce programme.", "Nur dieser Zeitplan.", "Solo este horario.", "Alleen dit schema."],
+  range: ["Range {min}\u2013{max}; step {step}. Unavailable devices use cached capabilities.", "Plage : {min}\u2013{max} ; pas : {step}. Pour les appareils indisponibles, les caract\xE9ristiques m\xE9moris\xE9es sont utilis\xE9es.", "Bereich {min}\u2013{max}, Schrittweite {step}. F\xFCr nicht verf\xFCgbare Ger\xE4te gelten die gespeicherten Ger\xE4teeigenschaften.", "Intervalo {min}\u2013{max}; incremento {step}. Para los dispositivos no disponibles se usan las capacidades guardadas.", "Bereik {min}\u2013{max}; stapgrootte {step}. Voor niet-beschikbare apparaten worden de opgeslagen mogelijkheden gebruikt."],
+  state: ["Edit state", "Modifier l\u2019\xE9tat", "Zustand \xE4ndern", "Editar estado", "Toestand wijzigen"],
+  startState: ["Start state", "\xC9tat initial", "Startzustand", "Estado inicial", "Begintoestand"],
+  stopState: ["Stop state", "\xC9tat final", "Endzustand", "Estado final", "Eindtoestand"],
+  choose: ["Choose a state", "Choisir un \xE9tat", "Zustand ausw\xE4hlen", "Elegir estado", "Kies een toestand"],
+  blank: ["(Empty)", "(Vide)", "(Leer)", "(Vac\xEDo)", "(Leeg)"],
+  onState: ["ON", "MARCHE", "EIN", "ENCENDIDO", "AAN"],
+  offState: ["OFF", "ARR\xCAT", "AUS", "APAGADO", "UIT"],
+  open: ["open", "ouvert", "offen", "abierto", "open"],
+  closed: ["closed", "ferm\xE9", "geschlossen", "cerrado", "dicht"],
+  locked: ["locked", "verrouill\xE9", "verriegelt", "bloqueado", "vergrendeld"],
+  unlocked: ["unlocked", "d\xE9verrouill\xE9", "entriegelt", "desbloqueado", "ontgrendeld"],
+  active: ["active", "actif", "aktiv", "activo", "actief"],
+  paused: ["paused", "en pause", "pausiert", "en pausa", "gepauzeerd"],
+  idle: ["idle", "au repos", "inaktiv", "en reposo", "inactief"],
+  cleaning: ["cleaning", "nettoyage", "Reinigung", "limpiando", "reinigen"],
+  mowing: ["mowing", "tonte", "M\xE4hen", "segando", "maaien"],
+  docked: ["docked", "\xE0 la base", "angedockt", "en la base", "op station"],
+  playing: ["playing", "lecture", "Wiedergabe", "reproduciendo", "afspelen"],
+  armed_home: ["Armed (home)", "arm\xE9 (pr\xE9sence)", "scharf (anwesend)", "armada en casa", "ingeschakeld (thuis)"],
+  armed_away: ["Armed (away)", "arm\xE9 (absence)", "scharf (abwesend)", "armada fuera de casa", "ingeschakeld (afwezig)"],
+  armed_night: ["Armed (night)", "arm\xE9 (nuit)", "scharf (Nacht)", "armada de noche", "ingeschakeld (nacht)"],
+  armed_vacation: ["Armed (holiday)", "arm\xE9 (vacances)", "scharf (Urlaub)", "armada en vacaciones", "ingeschakeld (vakantie)"],
+  armed_custom_bypass: ["Armed (custom bypass)", "arm\xE9 (exclusions personnalis\xE9es)", "scharf (benutzerdefinierte Ausnahmen)", "armada con exclusiones personalizadas", "ingeschakeld (eigen uitzonderingen)"],
+  disarmed: ["disarmed", "d\xE9sarm\xE9", "unscharf", "desarmada", "uitgeschakeld"]
+};
+
+// src/time-messages.ts
+var timeMessages = {
+  timedDisable: ["Disabled until\u2026", "D\xE9sactiv\xE9 jusqu\u2019au\u2026", "Deaktiviert bis\u2026", "Desactivado hasta\u2026", "Uitgeschakeld tot\u2026"],
+  scheduleDays: ["Schedule days", "Jours du programme", "Zeitplantage", "D\xEDas del horario", "Schemadagen"],
+  noDay: ["{day}: No schedule", "{day} : aucun programme", "{day}: Kein Zeitplan", "{day}: sin horario", "{day}: geen schema"],
+  currentDay: ["Show current {day} sub-schedule", "Afficher le sous-programme actuel du {day}", "Aktuellen Teilzeitplan f\xFCr {day} anzeigen", "Mostrar el subhorario actual del {day}", "Huidig deelschema voor {day} tonen"],
+  previewDay: ["Preview {day} sub-schedule", "Aper\xE7u du sous-programme du {day}", "Vorschau des Teilzeitplans f\xFCr {day}", "Vista previa del subhorario del {day}", "Voorbeeld van deelschema voor {day}"],
+  disabledSuffix: [", disabled", ", d\xE9sactiv\xE9", ", deaktiviert", ", desactivado", ", uitgeschakeld"],
+  choosePreview: ["Choose a sub-schedule to preview", "Choisir un sous-programme \xE0 pr\xE9visualiser", "Teilzeitplan f\xFCr die Vorschau ausw\xE4hlen", "Elegir un subhorario para la vista previa", "Deelschema voor voorbeeld kiezen"],
+  chooseCurrent: ["Choose preview sub-schedule; current {name}", "Choisir un aper\xE7u ; sous-programme actuel : {name}", "Teilzeitplan f\xFCr Vorschau ausw\xE4hlen; aktuell: {name}", "Elegir subhorario para vista previa; actual: {name}", "Deelschema kiezen voor voorbeeld; huidig: {name}"],
+  chooseOther: ["Choose preview sub-schedule; preview {name}", "Choisir un aper\xE7u ; aper\xE7u de {name}", "Teilzeitplan f\xFCr Vorschau ausw\xE4hlen; Vorschau: {name}", "Elegir subhorario para vista previa; vista previa: {name}", "Deelschema kiezen voor voorbeeld; voorbeeld: {name}"],
+  preview: ["Preview sub-schedule", "Aper\xE7u du sous-programme", "Teilzeitplan-Vorschau", "Vista previa del subhorario", "Voorbeeld deelschema"],
+  current: ["Current", "Actuel", "Aktuell", "Actual", "Huidig"],
+  noMore: ["No other sub-schedules.", "Aucun autre sous-programme.", "Keine weiteren Teilzeitpl\xE4ne.", "No hay m\xE1s subhorarios.", "Geen andere deelschema\u2019s."],
+  disabledUntil: ["Disabled until {date}", "D\xE9sactiv\xE9 jusqu\u2019au {date}", "Deaktiviert bis {date}", "Desactivado hasta {date}", "Uitgeschakeld tot {date}"],
+  readOnly: ["Selected one-off weekdays are read-only", "Les jours d\u2019une plage ponctuelle d\xE9j\xE0 planifi\xE9e ne sont plus modifiables", "Die Wochentage des festgelegten einmaligen Zeitfensters sind schreibgesch\xFCtzt", "No se pueden cambiar los d\xEDas de una franja \xFAnica ya programada", "De gekozen dagen van een vastgelegd eenmalig tijdvak zijn alleen-lezen"],
+  assigned: ["Assigned to sub-schedule {n}", "Attribu\xE9 au sous-programme {n}", "Teilzeitplan {n} zugewiesen", "Asignado al subhorario {n}", "Toegewezen aan deelschema {n}"],
+  chooseSub: ["Choose sub-schedule", "Choisir un sous-programme", "Teilzeitplan ausw\xE4hlen", "Elegir subhorario", "Deelschema kiezen"],
+  noDays: ["No days yet", "Aucun jour s\xE9lectionn\xE9", "Noch keine Tage", "Sin d\xEDas seleccionados", "Nog geen dagen"],
+  addSub: ["Add sub-schedule", "Ajouter un sous-programme", "Teilzeitplan hinzuf\xFCgen", "A\xF1adir subhorario", "Deelschema toevoegen"],
+  enableSub: ["Enable sub-schedule", "Activer le sous-programme", "Teilzeitplan aktivieren", "Activar subhorario", "Deelschema inschakelen"],
+  disableSub: ["Disable sub-schedule", "D\xE9sactiver le sous-programme", "Teilzeitplan deaktivieren", "Desactivar subhorario", "Deelschema uitschakelen"],
+  deleteSub: ["Delete sub-schedule", "Supprimer le sous-programme", "Teilzeitplan l\xF6schen", "Eliminar subhorario", "Deelschema verwijderen"],
+  confirmSub: ["Delete this sub-schedule on Save?", "Supprimer ce sous-programme lors de l\u2019enregistrement ?", "Diesen Teilzeitplan beim Speichern l\xF6schen?", "\xBFEliminar este subhorario al guardar?", "Dit deelschema verwijderen bij het opslaan?"],
+  subOptional: ["Sub-schedule name (optional)", "Nom du sous-programme (facultatif)", "Name des Teilzeitplans (optional)", "Nombre del subhorario (opcional)", "Naam deelschema (optioneel)"],
+  subName: ["Sub-schedule name", "Nom du sous-programme", "Name des Teilzeitplans", "Nombre del subhorario", "Naam deelschema"],
+  subNumber: ["Sub-schedule {n}", "Sous-programme {n}", "Teilzeitplan {n}", "Subhorario {n}", "Deelschema {n}"],
+  subs: ["Sub-schedules", "Sous-programmes", "Teilzeitpl\xE4ne", "Subhorarios", "Deelschema\u2019s"],
+  subStatus: ["Sub-schedule status", "\xC9tat du sous-programme", "Status des Teilzeitplans", "Estado del subhorario", "Status deelschema"],
+  subHelp: ["Disabled sub-schedules skip all band transitions and leave devices unchanged. Apply, then Save.", "Un sous-programme d\xE9sactiv\xE9 ignore toutes ses plages et laisse les appareils en l\u2019\xE9tat. Cliquez sur Appliquer, puis sur Enregistrer.", "Deaktivierte Teilzeitpl\xE4ne \xFCberspringen alle Schaltzeiten und lassen die Ger\xE4te unver\xE4ndert. Erst \xFCbernehmen, dann speichern.", "Los subhorarios desactivados omiten todas las acciones de sus franjas y dejan los dispositivos como est\xE1n. Pulsa Aplicar y luego Guardar.", "Uitgeschakelde deelschema\u2019s slaan alle schakelmomenten over en laten apparaten ongemoeid. Kies Toepassen en daarna Opslaan."],
+  band: ["Time band", "Plage horaire", "Zeitfenster", "Franja horaria", "Tijdvak"],
+  addBand: ["Add time band", "Ajouter une plage horaire", "Zeitfenster hinzuf\xFCgen", "A\xF1adir franja horaria", "Tijdvak toevoegen"],
+  deleteBand: ["Delete time band", "Supprimer la plage horaire", "Zeitfenster l\xF6schen", "Eliminar franja horaria", "Tijdvak verwijderen"],
+  confirmBand: ["Delete time band {start}\u2013{stop}? The change takes effect on Save.", "Supprimer la plage {start}\u2013{stop} ? La modification prendra effet lors de l\u2019enregistrement.", "Zeitfenster {start}\u2013{stop} l\xF6schen? Die \xC4nderung wird beim Speichern wirksam.", "\xBFEliminar la franja {start}\u2013{stop}? El cambio se aplicar\xE1 al guardar.", "Tijdvak {start}\u2013{stop} verwijderen? Dit wordt pas doorgevoerd bij het opslaan."],
+  start: ["Start", "D\xE9but", "Start", "Inicio", "Start"],
+  stop: ["Stop", "Fin", "Stopp", "Fin", "Stop"],
+  time: ["{label} time", "Heure : {label}", "{label}zeit", "Hora de {label}", "{label}tijd"],
+  hour: ["{label} hour", "{label} : heures", "{label}: Stunde", "Hora de {label}", "{label}: uur"],
+  minute: ["{label} minute", "{label} : minutes", "{label}: Minute", "Minuto de {label}", "{label}: minuut"],
+  solar: ["Solar event", "\xC9v\xE9nement solaire", "Sonnenereignis", "Evento solar", "Zonmoment"],
+  solarLabel: ["{label} solar event", "{label} : \xE9v\xE9nement solaire", "{label}: Sonnenereignis", "Evento solar de {label}", "{label}: zonmoment"],
+  sunrise: ["Sunrise", "Lever du soleil", "Sonnenaufgang", "Salida del sol", "Zonsopkomst"],
+  sunset: ["Sunset", "Coucher du soleil", "Sonnenuntergang", "Puesta del sol", "Zonsondergang"],
+  dawn: ["Dawn", "Aube", "Morgend\xE4mmerung", "Alba", "Dageraad"],
+  dusk: ["Dusk", "Cr\xE9puscule", "Abendd\xE4mmerung", "Anochecer", "Avondschemering"],
+  noon: ["Solar noon", "Midi solaire", "Sonnenh\xF6chststand", "Mediod\xEDa solar", "Zonnemiddag"],
+  midnight: ["Solar midnight", "Minuit solaire", "Sonnentiefststand", "Medianoche solar", "Zonnemiddernacht"],
+  before: ["(previous day)", "(veille)", "(Vortag)", "(d\xEDa anterior)", "(vorige dag)"],
+  after: ["(next day)", "(lendemain)", "(Folgetag)", "(d\xEDa siguiente)", "(volgende dag)"],
+  offset: ["Offset (minutes)", "D\xE9calage (minutes)", "Versatz (Minuten)", "Desfase (minutos)", "Verschuiving (minuten)"],
+  offsetLabel: ["{label} offset minutes", "{label} : d\xE9calage en minutes", "{label}: Versatz in Minuten", "Desfase de {label} en minutos", "{label}: verschuiving in minuten"],
+  resolved: ["{label} resolved time", "{label} : heure calcul\xE9e", "{label}: berechnete Zeit", "Hora calculada de {label}", "{label}: berekende tijd"],
+  bandTimeLabel: ["{label} band time", "{label} : heure de la plage", "{label}: Zeit im Zeitfenster", "Hora de {label} de la franja", "{label}: tijd in het tijdvak"],
+  bandTime: ["Band time: {time}", "Heure de la plage : {time}", "Zeit im Zeitfenster: {time}", "Hora de la franja: {time}", "Tijd in tijdvak: {time}"],
+  matches: ["Stop matches start", "Fin identique au d\xE9but", "Stopp entspricht Start", "El fin coincide con el inicio", "Stop valt samen met start"],
+  timesFor: ["Times for {date}", "Horaires du {date}", "Zeiten f\xFCr {date}", "Horas del {date}", "Tijden voor {date}"],
+  bandHelp: ["Five-minute steps. Stop 23:59 means midnight.", "Par pas de cinq minutes. Une fin \xE0 23:59 correspond \xE0 minuit.", "In F\xFCnf-Minuten-Schritten. Stopp um 23:59 steht f\xFCr Mitternacht.", "Intervalos de cinco minutos. Finalizar a las 23:59 equivale a medianoche.", "Stappen van vijf minuten. Stop om 23:59 betekent middernacht."],
+  bandStatus: ["Band status", "\xC9tat de la plage", "Status des Zeitfensters", "Estado de la franja", "Status tijdvak"],
+  disableFor: ["Disable for", "Dur\xE9e de d\xE9sactivation", "Dauer der Deaktivierung", "Duraci\xF3n de la desactivaci\xF3n", "Duur van uitschakeling"],
+  permanent: ["Permanent", "Permanente", "Dauerhaft", "Permanente", "Permanent"],
+  permanently: ["Disabled permanently", "D\xE9sactiv\xE9 sans limite de dur\xE9e", "Dauerhaft deaktiviert", "Desactivado indefinidamente", "Permanent uitgeschakeld"],
+  reenable: ["Re-enable date and time", "Date et heure de r\xE9activation", "Datum und Uhrzeit der Reaktivierung", "Fecha y hora de reactivaci\xF3n", "Datum en tijd van herinschakeling"],
+  bandStatusHelp: ["Disabled bands are skipped. Enabling an active band runs its start settings. Apply, then Save.", "Les plages d\xE9sactiv\xE9es sont ignor\xE9es. R\xE9activer une plage en cours applique ses valeurs de d\xE9but. Cliquez sur Appliquer, puis sur Enregistrer.", "Deaktivierte Zeitfenster werden \xFCbersprungen. Beim Aktivieren eines laufenden Zeitfensters gelten sofort die Startwerte. Erst \xFCbernehmen, dann speichern.", "Se omiten las franjas desactivadas. Al activar una franja en curso se aplican sus valores iniciales. Pulsa Aplicar y luego Guardar.", "Uitgeschakelde tijdvakken worden overgeslagen. Bij inschakeling van een lopend tijdvak gelden meteen de startwaarden. Kies Toepassen en daarna Opslaan."],
+  daily: ["Daily schedule, 00:00 to end of day midnight", "Programme de la journ\xE9e, de 00:00 \xE0 minuit", "Tagesplan von 00:00 Uhr bis Mitternacht", "Horario diario, de las 00:00 a medianoche", "Dagschema, van 00:00 tot middernacht"],
+  onceBand: ["One-off time band", "Plage horaire ponctuelle", "Einmaliges Zeitfenster", "Franja de una sola vez", "Eenmalig tijdvak"],
+  solarEdit: ["Edit unavailable dynamic time band", "Modifier la plage solaire indisponible", "Nicht verf\xFCgbares dynamisches Zeitfenster bearbeiten", "Editar franja din\xE1mica no disponible", "Niet-beschikbaar dynamisch tijdvak bewerken"],
+  noSolar: ["Solar event unavailable", "\xC9v\xE9nement solaire indisponible", "Sonnenereignis nicht verf\xFCgbar", "Evento solar no disponible", "Zonmoment niet beschikbaar"],
+  targetStart: ["Target start", "D\xE9but de la consigne", "Start des Sollwerts", "Inicio del valor objetivo", "Start streefwaarde"],
+  setbackStop: ["Setback stop", "Fin et retour \xE0 la valeur r\xE9duite", "Stopp und Absenkung", "Fin y reducci\xF3n", "Stop en verlaging"],
+  endDay: ["End of day / midnight", "Fin de journ\xE9e / minuit", "Tagesende / Mitternacht", "Fin del d\xEDa / medianoche", "Einde dag / middernacht"],
+  editKeys: ["Enter edits, Delete removes band, arrows adjust five minutes.", "Entr\xE9e pour modifier, Suppr pour supprimer la plage, fl\xE8ches pour ajuster de cinq minutes.", "Eingabe zum Bearbeiten, Entf zum L\xF6schen, Pfeiltasten zum Verschieben um f\xFCnf Minuten.", "Intro para editar, Supr para eliminar la franja y flechas para ajustar cinco minutos.", "Enter om te bewerken, Delete om het tijdvak te verwijderen, pijltjes om vijf minuten te verschuiven."],
+  selectKeys: ["Select to bring forward. Tab selects overlapping markers.", "S\xE9lectionnez pour placer au premier plan. Tab permet de parcourir les rep\xE8res superpos\xE9s.", "Zum Hervorheben ausw\xE4hlen. Mit Tab zwischen \xFCberlappenden Markierungen wechseln.", "Selecciona para traer al frente. Usa Tab para recorrer los marcadores superpuestos.", "Selecteer om naar voren te halen. Gebruik Tab voor overlappende markeringen."],
+  currentTime: ["Current time {time}", "Heure actuelle : {time}", "Aktuelle Uhrzeit: {time}", "Hora actual: {time}", "Huidige tijd: {time}"],
+  editTimes: ["Edit times", "Modifier les horaires", "Zeiten bearbeiten", "Editar horas", "Tijden wijzigen"],
+  deleteMarker: ["Delete band\u2026", "Supprimer la plage\u2026", "Zeitfenster l\xF6schen\u2026", "Eliminar franja\u2026", "Tijdvak verwijderen\u2026"]
+};
+
+// src/validation-messages.ts
+var validationMessages = {
+  admin: ["Administrator required", "Droits d\u2019administration requis", "Administratorrechte erforderlich", "Se requieren permisos de administrador", "Beheerdersrechten vereist"],
+  setup: ["Set up Visual Scheduler first", "Configurez d\u2019abord Visual Scheduler", "Richte zuerst Visual Scheduler ein", "Configura primero Visual Scheduler", "Stel eerst Visual Scheduler in"],
+  unloaded: ["Integration unloaded", "Int\xE9gration d\xE9charg\xE9e", "Integration entladen", "La integraci\xF3n se ha descargado de la memoria", "Integratie niet geladen"],
+  unknownSchedule: ["Unknown section", "Programme introuvable", "Zeitplan nicht gefunden", "Horario desconocido", "Onbekend schema"],
+  unknownBand: ["Unknown band", "Plage introuvable", "Zeitfenster nicht gefunden", "Franja desconocida", "Onbekend tijdvak"],
+  pending: ["Entity unavailable; newest transition is pending", "Entit\xE9 indisponible ; la derni\xE8re action est en attente", "Entit\xE4t nicht verf\xFCgbar; die letzte Aktion steht noch aus", "Entidad no disponible; la \xFAltima acci\xF3n est\xE1 pendiente", "Entiteit niet beschikbaar; de laatste actie staat nog in de wachtrij"],
+  unitChanged: ["Entity unit changed; choose the state value again", "L\u2019unit\xE9 de l\u2019entit\xE9 a chang\xE9. Choisissez \xE0 nouveau la valeur.", "Die Einheit hat sich ge\xE4ndert. W\xE4hle den Wert erneut.", "La unidad ha cambiado. Vuelve a elegir el valor.", "De eenheid is gewijzigd. Kies de waarde opnieuw."],
+  unavailableEntity: ["New entity must be available and supported", "La nouvelle entit\xE9 doit \xEAtre disponible et prise en charge.", "Die neue Entit\xE4t muss verf\xFCgbar sein und unterst\xFCtzt werden.", "La nueva entidad debe estar disponible y ser compatible.", "De nieuwe entiteit moet beschikbaar zijn en ondersteund worden."],
+  unsupportedState: ["Entity has no supported state-setting action", "Aucune action prise en charge ne permet de modifier l\u2019\xE9tat de l\u2019entit\xE9.", "F\xFCr diese Entit\xE4t gibt es keine unterst\xFCtzte Aktion zum \xC4ndern des Zustands.", "La entidad no admite acciones para cambiar su estado.", "De entiteit ondersteunt geen actie om de toestand in te stellen."],
+  unsupportedTemp: ["Device cannot accept a single target temperature", "L\u2019appareil n\u2019accepte pas de consigne de temp\xE9rature unique.", "Das Ger\xE4t unterst\xFCtzt keine einzelne Solltemperatur.", "El dispositivo no admite una \xFAnica temperatura objetivo.", "Het apparaat ondersteunt geen afzonderlijke streeftemperatuur."],
+  numberStep: ["Value must follow the entity's limits and increments", "La valeur doit respecter les limites et le pas de l\u2019entit\xE9.", "Der Wert muss den Grenzen und der Schrittweite der Entit\xE4t entsprechen.", "El valor debe respetar los l\xEDmites y los incrementos de la entidad.", "De waarde moet binnen de grenzen en stapgrootte van de entiteit passen."],
+  tempRange: ["Must be between {min} and {max} {unit}", "La valeur doit \xEAtre comprise entre {min} et {max} {unit}.", "Der Wert muss zwischen {min} und {max} {unit} liegen.", "El valor debe estar entre {min} y {max} {unit}.", "De waarde moet tussen {min} en {max} {unit} liggen."],
+  tempStep: ["Must follow {step} increments from {min}; unit conversion may require correction", "Utilisez un pas de {step} \xE0 partir de {min}. V\xE9rifiez la conversion des unit\xE9s.", "Verwende Schritte von {step} ab {min}. Pr\xFCfe die Einheitenumrechnung.", "Usa incrementos de {step} a partir de {min}. Revisa la conversi\xF3n de unidades.", "Gebruik stappen van {step} vanaf {min}. Controleer de omrekening van de eenheid."],
+  textLength: ["Text length is outside the supported limits", "La longueur du texte d\xE9passe les limites autoris\xE9es.", "Die Textl\xE4nge liegt au\xDFerhalb des zul\xE4ssigen Bereichs.", "La longitud del texto est\xE1 fuera de los l\xEDmites admitidos.", "De tekstlengte valt buiten de toegestane grenzen."],
+  textPattern: ["Text does not match the entity's pattern", "Le texte ne respecte pas le format exig\xE9 par l\u2019entit\xE9.", "Der Text entspricht nicht dem Muster der Entit\xE4t.", "El texto no coincide con el patr\xF3n de la entidad.", "De tekst voldoet niet aan het patroon van de entiteit."],
+  pattern: ["Entity advertises an invalid text pattern", "Le format de texte fourni par l\u2019entit\xE9 est invalide.", "Die Entit\xE4t meldet ein ung\xFCltiges Textmuster.", "La entidad indica un patr\xF3n de texto no v\xE1lido.", "De entiteit geeft een ongeldig tekstpatroon door."],
+  dateTime: ["Choose a valid date/time state", "Choisissez une date ou une heure valide.", "W\xE4hle ein g\xFCltiges Datum oder eine g\xFCltige Uhrzeit.", "Elige una fecha u hora v\xE1lida.", "Kies een geldige datum of tijd."],
+  future: ["Return time must be in the future", "Choisissez une date et une heure \xE0 venir.", "W\xE4hle einen Zeitpunkt in der Zukunft.", "Elige una fecha y hora futuras.", "Kies een tijdstip in de toekomst."],
+  missingTime: ["This time does not exist in Home Assistant's timezone", "Cette heure n\u2019existe pas dans le fuseau horaire de Home Assistant.", "Diese Uhrzeit existiert in der Zeitzone von Home Assistant nicht.", "Esta hora no existe en la zona horaria de Home Assistant.", "Deze tijd bestaat niet in de tijdzone van Home Assistant."],
+  durationRange: ["Choose 15\u2013360 minutes in 15-minute increments", "Choisissez entre 15 et 360 minutes par pas de 15 minutes.", "W\xE4hle 15 bis 360 Minuten in Schritten von 15 Minuten.", "Elige entre 15 y 360 minutos en intervalos de 15 minutos.", "Kies 15 tot 360 minuten in stappen van 15 minuten."],
+  fixed: ["This schedule has a fixed duration", "Ce programme a une dur\xE9e fixe.", "Dieser Zeitplan hat eine feste Dauer.", "Este horario tiene una duraci\xF3n fija.", "Dit schema heeft een vaste duur."],
+  activateFirst: ["Enable Activate Now in the schedule editor first", "Activez d\u2019abord l\u2019activation manuelle dans l\u2019\xE9diteur.", "Schalte zuerst die manuelle Aktivierung im Zeitplaneditor ein.", "Habilita primero la activaci\xF3n manual en el editor.", "Schakel eerst handmatige activering in de schema-editor in."],
+  onceMembers: ["Keep participating entities until the one-off Stop is resolved", "Conservez les entit\xE9s concern\xE9es jusqu\u2019\xE0 la fin de la plage ponctuelle.", "Entferne beteiligte Entit\xE4ten erst nach Abschluss der einmaligen Stoppaktion.", "Mant\xE9n las entidades participantes hasta que finalice la acci\xF3n de fin de la franja \xFAnica.", "Behoud de betrokken entiteiten tot de eenmalige stopactie is afgehandeld."],
+  immutable: ["One-off can only be chosen during creation", "Le type de r\xE9p\xE9tition ne peut \xEAtre choisi qu\u2019\xE0 la cr\xE9ation.", "Die Wiederholung l\xE4sst sich nur beim Erstellen festlegen.", "La repetici\xF3n solo puede elegirse al crear la franja.", "Herhaling kan alleen bij het aanmaken worden gekozen."],
+  onceDisable: ["One-off bands cannot be disabled individually", "Impossible de d\xE9sactiver une plage ponctuelle s\xE9par\xE9ment.", "Einmalige Zeitfenster k\xF6nnen nicht einzeln deaktiviert werden.", "Las franjas \xFAnicas no se pueden desactivar por separado.", "Eenmalige tijdvakken kunnen niet afzonderlijk worden uitgeschakeld."],
+  onceInterval: ["Edited occurrence must have an available, positive-duration interval", "Choisissez un intervalle disponible dont la fin est post\xE9rieure au d\xE9but.", "W\xE4hle ein verf\xFCgbares Zeitfenster mit positiver Dauer.", "Elige un intervalo disponible con duraci\xF3n positiva.", "Kies een beschikbaar tijdvak met een positieve duur."],
+  invalidData: ["Invalid schedule data", "Donn\xE9es de programmation invalides", "Ung\xFCltige Zeitplandaten", "Datos del horario no v\xE1lidos", "Ongeldige schemagegevens"],
+  invalidMembers: ["Invalid memberships", "Liste d\u2019entit\xE9s invalide", "Ung\xFCltige Entit\xE4tszuordnung", "Lista de entidades no v\xE1lida", "Ongeldige entiteitenlijst"],
+  invalidBands: ["Invalid bands", "Plages horaires invalides", "Ung\xFCltige Zeitfenster", "Franjas no v\xE1lidas", "Ongeldige tijdvakken"],
+  invalidSubs: ["Invalid sub-schedules", "Sous-programmes invalides", "Ung\xFCltige Teilzeitpl\xE4ne", "Subhorarios no v\xE1lidos", "Ongeldige deelschema\u2019s"],
+  invalidId: ["Invalid or duplicate entity", "Entit\xE9 invalide ou en double", "Ung\xFCltige oder doppelte Entit\xE4t", "Entidad no v\xE1lida o duplicada", "Ongeldige of dubbele entiteit"],
+  invalidSetting: ["Invalid setting", "Param\xE8tre invalide", "Ung\xFCltige Einstellung", "Ajuste no v\xE1lido", "Ongeldige instelling"],
+  useToggle: ["Use the Enable/Disable control to change this state", "Utilisez le bouton Activer/D\xE9sactiver pour changer cet \xE9tat.", "Verwende zum \xC4ndern dieses Zustands die Schaltfl\xE4che Aktivieren/Deaktivieren.", "Usa el bot\xF3n Activar/Desactivar para cambiar este estado.", "Gebruik de knop Inschakelen/Uitschakelen om deze toestand te wijzigen."],
+  invalidSolar: ["Choose a solar event and an offset from -300 to 300 minutes.", "Choisissez un \xE9v\xE9nement solaire et un d\xE9calage de \u2212300 \xE0 300 minutes.", "W\xE4hle ein Sonnenereignis und einen Versatz von \u2212300 bis 300 Minuten.", "Elige un evento solar y un desfase de \u2212300 a 300 minutos.", "Kies een zonmoment en een verschuiving van \u2212300 tot 300 minuten."],
+  invalidTime: ["Use five-minute times, with start before end. 23:59 means midnight.", "Utilisez des pas de cinq minutes et placez le d\xE9but avant la fin. 23:59 correspond \xE0 minuit.", "Verwende F\xFCnf-Minuten-Schritte mit Start vor Stopp. 23:59 steht f\xFCr Mitternacht.", "Usa intervalos de cinco minutos con el inicio antes del fin. 23:59 equivale a medianoche.", "Gebruik stappen van vijf minuten met de start v\xF3\xF3r de stop. 23:59 betekent middernacht."],
+  limit: ["Maximum ten time bands per sub-schedule.", "Dix plages horaires maximum par sous-programme.", "H\xF6chstens zehn Zeitfenster pro Teilzeitplan.", "M\xE1ximo de diez franjas por subhorario.", "Maximaal tien tijdvakken per deelschema."],
+  overlap: ["Time bands cannot overlap.", "Les plages horaires ne peuvent pas se chevaucher.", "Zeitfenster d\xFCrfen sich nicht \xFCberschneiden.", "Las franjas no pueden solaparse.", "Tijdvakken mogen niet overlappen."],
+  noHour: ["A one-hour band does not fit here. Use Add time band to choose another interval.", "Il n\u2019y a pas assez de place pour une heure. Utilisez \xAB Ajouter une plage horaire \xBB pour choisir un autre intervalle.", "Hier ist keine ganze Stunde frei. W\xE4hle \xFCber \u201EZeitfenster hinzuf\xFCgen\u201C ein anderes Intervall.", "No cabe una hora aqu\xED. Usa \xABA\xF1adir franja horaria\xBB para elegir otro intervalo.", "Hier past geen heel uur. Kies een ander interval via Tijdvak toevoegen."],
+  shorter: ["A full one-hour band does not fit here. Choose a shorter free interval explicitly.", "Une heure enti\xE8re n\u2019est pas disponible ici. Choisissez un intervalle libre plus court.", "Hier ist keine ganze Stunde frei. W\xE4hle einen k\xFCrzeren freien Zeitraum.", "No cabe una hora completa aqu\xED. Elige un intervalo libre m\xE1s corto.", "Hier past geen heel uur. Kies een korter vrij tijdvak."],
+  enterName: ["Enter a name.", "Saisissez un nom.", "Gib einen Namen ein.", "Introduce un nombre.", "Voer een naam in."],
+  enterSchedule: ["Enter a section name.", "Saisissez un nom de programme.", "Gib einen Namen f\xFCr den Zeitplan ein.", "Introduce un nombre para el horario.", "Voer een schemanaam in."],
+  enterCategory: ["Enter a category name.", "Saisissez un nom de cat\xE9gorie.", "Gib einen Kategorienamen ein.", "Introduce un nombre de categor\xEDa.", "Voer een categorienaam in."],
+  needEntity: ["Add at least one writable entity.", "Ajoutez au moins une entit\xE9 contr\xF4lable.", "F\xFCge mindestens eine steuerbare Entit\xE4t hinzu.", "A\xF1ade al menos una entidad controlable.", "Voeg minstens \xE9\xE9n bedienbare entiteit toe."],
+  chooseEntity: ["Select a writable entity.", "S\xE9lectionnez une entit\xE9 contr\xF4lable.", "W\xE4hle eine steuerbare Entit\xE4t.", "Selecciona una entidad controlable.", "Kies een bedienbare entiteit."],
+  needDays: ["Select at least one day in every sub-schedule.", "S\xE9lectionnez au moins un jour par sous-programme.", "W\xE4hle f\xFCr jeden Teilzeitplan mindestens einen Tag.", "Elige al menos un d\xEDa por subhorario.", "Kies minstens \xE9\xE9n dag per deelschema."],
+  duplicateDay: ["A weekday can belong to only one sub-schedule.", "Un jour ne peut appartenir qu\u2019\xE0 un seul sous-programme.", "Jeder Wochentag darf nur einem Teilzeitplan zugeordnet sein.", "Cada d\xEDa de la semana solo puede pertenecer a un subhorario.", "Elke weekdag kan maar bij \xE9\xE9n deelschema horen."],
+  unsupported: ["Unsupported device: {name}", "Appareil non pris en charge : {name}", "Nicht unterst\xFCtztes Ger\xE4t: {name}", "Dispositivo no compatible: {name}", "Niet-ondersteund apparaat: {name}"],
+  invalidStatesFor: ["Choose valid Start and Stop states for {name}.", "Choisissez des \xE9tats initial et final valides pour {name}.", "W\xE4hle g\xFCltige Start- und Endzust\xE4nde f\xFCr {name}.", "Elige estados inicial y final v\xE1lidos para {name}.", "Kies geldige begin- en eindtoestanden voor {name}."],
+  newUnit: ["Unit changed; choose both values again for {name}.", "L\u2019unit\xE9 a chang\xE9. S\xE9lectionnez \xE0 nouveau les deux valeurs pour {name}.", "Die Einheit hat sich ge\xE4ndert. W\xE4hle beide Werte f\xFCr {name} erneut.", "La unidad ha cambiado. Vuelve a elegir ambos valores de {name}.", "De eenheid is gewijzigd. Kies beide waarden voor {name} opnieuw."],
+  needTemp: ["Choose temperatures for {name}.", "Choisissez les temp\xE9ratures de {name}.", "W\xE4hle die Temperaturen f\xFCr {name}.", "Elige las temperaturas de {name}.", "Kies temperaturen voor {name}."],
+  fixTemp: ["Correct temperature for {name}.", "Corrigez la temp\xE9rature de {name}.", "Korrigiere die Temperatur f\xFCr {name}.", "Corrige la temperatura de {name}.", "Corrigeer de temperatuur voor {name}."],
+  invalidTemp: ["Temperature is out of range or off the supported step.", "La temp\xE9rature est hors limites ou ne respecte pas le pas autoris\xE9.", "Die Temperatur liegt au\xDFerhalb des zul\xE4ssigen Bereichs oder passt nicht zur Schrittweite.", "La temperatura est\xE1 fuera del intervalo o no respeta el incremento permitido.", "De temperatuur valt buiten het bereik of past niet bij de toegestane stapgrootte."],
+  invalidState: ["Choose a valid state for this entity.", "Choisissez un \xE9tat valide pour cette entit\xE9.", "W\xE4hle einen g\xFCltigen Zustand f\xFCr diese Entit\xE4t.", "Elige un estado v\xE1lido para esta entidad.", "Kies een geldige toestand voor deze entiteit."],
+  invalidTemps: ["Choose valid temperatures.", "Choisissez des temp\xE9ratures valides.", "W\xE4hle g\xFCltige Temperaturen.", "Elige temperaturas v\xE1lidas.", "Kies geldige temperaturen."],
+  invalidStates: ["Choose valid Start and Stop states.", "Choisissez des \xE9tats initial et final valides.", "W\xE4hle g\xFCltige Start- und Endzust\xE4nde.", "Elige estados inicial y final v\xE1lidos.", "Kies geldige begin- en eindtoestanden."],
+  subDate: ["Choose a date and time to re-enable the sub-schedule.", "Choisissez quand r\xE9activer le sous-programme.", "W\xE4hle Datum und Uhrzeit f\xFCr die Reaktivierung des Teilzeitplans.", "Elige cu\xE1ndo reactivar el subhorario.", "Kies wanneer het deelschema weer ingeschakeld wordt."],
+  bandDate: ["Choose a date and time to re-enable the band.", "Choisissez quand r\xE9activer la plage horaire.", "W\xE4hle Datum und Uhrzeit f\xFCr die Reaktivierung des Zeitfensters.", "Elige cu\xE1ndo reactivar la franja.", "Kies wanneer het tijdvak weer ingeschakeld wordt."]
+};
+
+// src/i18n.ts
+var languages = { auto: "Auto", en: "English", fr: "Fran\xE7ais", de: "Deutsch", es: "Espa\xF1ol", nl: "Nederlands" };
+var column = { en: 0, fr: 1, de: 2, es: 3, nl: 4 };
+var catalogue = { ...messages, ...timeMessages, ...validationMessages };
+function preference(value) {
+  return value && Object.hasOwn(languages, value) ? value : "auto";
+}
+function resolveLanguage(choice, ha) {
+  const candidate = choice === "auto" ? preference(ha?.trim().toLowerCase().split(/[-_]/)[0]) : choice;
+  return candidate === "auto" ? "en" : candidate;
+}
+var preferenceKey = (id) => `scheduling-manager:language:${id}`;
+function readPreference(id) {
+  try {
+    return id ? preference(localStorage.getItem(preferenceKey(id))) : "auto";
+  } catch {
+    return "auto";
+  }
+}
+function savePreference(id, choice) {
+  if (!id) return false;
+  try {
+    if (choice === "auto") localStorage.removeItem(preferenceKey(id));
+    else localStorage.setItem(preferenceKey(id), choice);
+    window.dispatchEvent(new Event("scheduling-manager-language"));
+    return true;
+  } catch {
+    return false;
+  }
+}
+function format(row, language, values = {}) {
+  return (row[column[language]] || row[0] || "").replace(/\{(\w+)\}/g, (_2, key) => String(values[key] ?? "\u2014"));
+}
+var reasons = new Map([
+  ...Object.entries(validationMessages).map(([key, row]) => [row[0], key]),
+  ["You do not have permission to control this schedule", "denied"],
+  ["Enable this schedule first", "enableFirst"],
+  ["This schedule is suspended by Away", "suspended"],
+  ["Selected one-off weekdays are read-only", "readOnly"],
+  ["One-off bands have no individual enable/disable control", "onceDisable"],
+  ["Choose a return date and time", "dateTime"],
+  ["Choose a valid return date and time", "dateTime"],
+  ["Choose one of the entity's available states", "invalidState"],
+  ["Bands cannot overlap", "overlap"],
+  ["Use endpoints with positive duration", "invalidTime"],
+  ["Use five-minute fixed endpoints", "invalidTime"],
+  ["Select at least one weekday", "needDays"],
+  ["Weekdays must be disjoint", "duplicateDay"],
+  ["Use at most ten bands", "limit"],
+  ["Enter a name", "enterName"],
+  ["Add at least one writable entity", "needEntity"],
+  ["Use one to seven sub-schedules", "invalidSubs"],
+  ["Unknown or duplicate entity", "invalidId"],
+  ["Expected solar event and offset", "invalidSolar"],
+  ["Unknown solar event", "invalidSolar"],
+  ["Offset must be integer minutes from -300 to 300", "invalidSolar"],
+  ["Conflict: reload saved state", "stale"],
+  ["Conflict: reload saved state; your unsaved changes are retained", "stale"]
+]);
+var states = /* @__PURE__ */ new Set([
+  "open",
+  "closed",
+  "locked",
+  "unlocked",
+  "active",
+  "paused",
+  "idle",
+  "cleaning",
+  "mowing",
+  "docked",
+  "playing",
+  "armed_home",
+  "armed_away",
+  "armed_night",
+  "armed_vacation",
+  "armed_custom_bypass",
+  "disarmed"
+]);
+var Localizer = class {
+  constructor(language) {
+    this.language = language;
+    this.t = (key, values) => format(catalogue[key] ?? [], this.language, values);
+    this.locale = language === "en" ? "en-GB" : language;
+    this.plurals = new Intl.PluralRules(this.locale);
+    this.numbers = new Intl.NumberFormat(this.locale, { useGrouping: false, maximumFractionDigits: 15 });
+    const names = (weekday) => {
+      const formatter = new Intl.DateTimeFormat(this.locale, { timeZone: "UTC", weekday });
+      return Array.from({ length: 7 }, (_2, i7) => formatter.format(Date.UTC(2024, 0, 1 + i7)));
+    };
+    this.days = names("short").map((name) => name.replace(/\.$/, "").toLocaleUpperCase(this.locale));
+    this.weekdays = names("long");
+  }
+  count(kind, count) {
+    return this.t(`${kind}${this.plurals.select(count) === "one" ? "One" : "Other"}`, { count: this.number(count) });
+  }
+  number(value) {
+    return value === void 0 ? "\u2014" : this.numbers.format(value);
+  }
+  feedback(message, code) {
+    if (message === "identity_changed") return this.t("replacement");
+    if (message === "cooldown" || message === "feedback_paused") return this.t("feedbackPaused");
+    if (message === "unavailable" || message === "invalid_target") return this.t("pendingTarget");
+    if (["RuntimeError", "TimeoutError", "delivery_failed", "Operation failed"].includes(message)) return this.t("failedAction");
+    if (this.language === "en") return message;
+    if (code === "conflict") return this.t("stale");
+    if (code === "schedule_active") return this.t("alreadyActive");
+    if (code === "not_loaded") return this.t("setup");
+    const parts = message.split(": ");
+    const reason = parts.at(-1);
+    const key = reasons.get(message) ?? reasons.get(reason);
+    if (key) return this.t(key);
+    const range = reason.match(/^Must be between ([\d.-]+) and ([\d.-]+) (°[CF])$/);
+    if (range) return this.t("tempRange", { min: this.number(+range[1]), max: this.number(+range[2]), unit: range[3] });
+    const step = reason.match(/^Must follow ([\d.-]+) increments from ([\d.-]+); unit conversion may require correction$/);
+    if (step) return this.t("tempStep", { step: this.number(+step[1]), min: this.number(+step[2]) });
+    if (code === "validation") return `${this.t(parts.length > 1 ? "invalidSetting" : "invalidData")}${parts.length > 1 ? `: ${parts[0]}` : ""}`;
+    return message;
+  }
+  date(iso) {
+    return new Intl.DateTimeFormat(this.locale, { dateStyle: "medium", timeZone: "UTC" }).format(/* @__PURE__ */ new Date(`${iso}T12:00:00Z`));
+  }
+  state(value, eid, zone = "UTC") {
+    if (typeof value === "number") return this.number(value);
+    const domain = eid.split(".")[0];
+    if (["date", "datetime", "input_datetime"].includes(domain) && /^\d{4}-\d\d-\d\d/.test(value)) {
+      const zoned = /(?:Z|[+-]\d\d:\d\d)$/.test(value);
+      const date = /* @__PURE__ */ new Date(value.length === 10 ? `${value}T12:00Z` : value.replace(" ", "T") + (zoned ? "" : "Z"));
+      if (Number.isFinite(date.getTime())) return new Intl.DateTimeFormat(this.locale, {
+        timeZone: zoned ? zone : "UTC",
+        dateStyle: "short",
+        timeStyle: value.length === 10 ? void 0 : "medium",
+        hourCycle: "h23"
+      }).format(date);
+    }
+    if (["select", "input_select", "text", "input_text", "water_heater"].includes(domain)) return value;
+    if (value === "on" || value === "off") return this.t(value === "on" ? "onState" : "offState");
+    return states.has(value) ? this.t(value) : value;
+  }
+};
+var english = new Localizer("en");
+
 // src/categories.ts
 var allFilters = () => ({ categories: null, areas: null, floors: null, activity: null });
 var categoryKey = (section) => section.category?.trim() ? `category:${section.category.trim()}` : "none";
@@ -722,21 +1230,21 @@ function normalizeFilter(selection, options) {
   const retained = [...new Set(selection)].filter((value) => options.includes(value));
   return retained.length === options.length || selection.length > 0 && retained.length === 0 ? null : retained;
 }
-function filterOptions(sections, locations = {}) {
+function filterOptions(sections, locations = {}, t5 = english.t) {
   const locationOptions = (dimension) => {
     const found = /* @__PURE__ */ new Map();
     for (const section of sections) for (const member of section.entities) {
       const location = locations[member.entity_key], id = location?.[`${dimension}_id`];
       const value = id ? `${dimension}:${id}` : "none";
-      found.set(value, id ? location[`${dimension}_name`] ?? id : dimension === "area" ? "No Area" : "No Floor");
+      found.set(value, id ? location[`${dimension}_name`] ?? id : t5(dimension === "area" ? "noArea" : "noFloor"));
     }
     return [...found].map(([value, label]) => ({ value, label })).sort((a3, b3) => a3.value === "none" ? -1 : b3.value === "none" ? 1 : a3.label.localeCompare(b3.label));
   };
   return {
-    categories: categoryOptions(sections).map((value) => ({ value, label: value === "none" ? "Unassigned" : value.slice(9) })),
+    categories: categoryOptions(sections).map((value) => ({ value, label: value === "none" ? t5("unassigned") : value.slice(9) })),
     areas: locationOptions("area"),
     floors: locationOptions("floor"),
-    activity: [{ value: "active", label: "Active now" }, { value: "inactive", label: "Inactive now" }]
+    activity: [{ value: "active", label: t5("activeNow") }, { value: "inactive", label: t5("inactiveNow") }]
   };
 }
 function normalizeFilters(filters, options) {
@@ -752,23 +1260,23 @@ function visibleSchedules(sections, filters, locations = {}, active = {}, editin
     return includes(filters.areas, location?.area_id ? `area:${location.area_id}` : "none") && includes(filters.floors, location?.floor_id ? `floor:${location.floor_id}` : "none");
   })));
 }
-function categoryGroups(sections, active = {}, preview) {
+function categoryGroups(sections, active = {}, preview, t5 = english.t) {
   const groups = /* @__PURE__ */ new Map();
   for (const section of sections) {
     const key = categoryKey(section);
-    if (!groups.has(key)) groups.set(key, { key, name: section.category?.trim() || "Unassigned", sections: [], active: 0 });
-    const group = groups.get(key);
-    group.sections.push(section);
-    if (active[section.id]) group.active++;
+    if (!groups.has(key)) groups.set(key, { key, name: section.category?.trim() || t5("unassigned"), sections: [], active: 0 });
+    const group2 = groups.get(key);
+    group2.sections.push(section);
+    if (active[section.id]) group2.active++;
   }
-  for (const group of groups.values()) {
-    const positions = new Map(group.sections.map((section, index) => [section.id, index]));
-    group.sections.sort((a3, b3) => (a3.display_order ?? positions.get(a3.id)) - (b3.display_order ?? positions.get(b3.id)));
+  for (const group2 of groups.values()) {
+    const positions = new Map(group2.sections.map((section, index) => [section.id, index]));
+    group2.sections.sort((a3, b3) => (a3.display_order ?? positions.get(a3.id)) - (b3.display_order ?? positions.get(b3.id)));
     if (preview) {
-      const at = group.sections.findIndex((section) => section.id === preview.id);
+      const at = group2.sections.findIndex((section) => section.id === preview.id);
       if (at !== -1) {
-        const [edited] = group.sections.splice(at, 1);
-        group.sections.splice(Math.max(0, Math.min(preview.position, group.sections.length)), 0, edited);
+        const [edited] = group2.sections.splice(at, 1);
+        group2.sections.splice(Math.max(0, Math.min(preview.position, group2.sections.length)), 0, edited);
       }
     }
   }
@@ -790,7 +1298,6 @@ function uuid() {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 var clone = (value) => structuredClone(value);
-var days = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 var snap = (minute) => Math.floor(minute / 5 + 0.5) * 5;
 var time = (minute) => minute === 1440 ? "23:59" : `${Math.floor(minute / 60).toString().padStart(2, "0")}:${(minute % 60).toString().padStart(2, "0")}`;
 function parseTime(value) {
@@ -804,7 +1311,7 @@ function newSub() {
 }
 function begin(model, section, name = "") {
   const value = section ? clone(section) : { id: uuid(), name, enabled: true, away_enabled: true, entities: [], sub_schedules: [newSub()] };
-  const peers = categoryGroups(model.schedules).find((group) => group.key === categoryKey(value))?.sections ?? [];
+  const peers = categoryGroups(model.schedules).find((group2) => group2.key === categoryKey(value))?.sections ?? [];
   return {
     section: value,
     settings: clone(model.entity_settings),
@@ -815,12 +1322,12 @@ function begin(model, section, name = "") {
     display_position: section ? Math.max(0, peers.findIndex((peer) => peer.id === section.id)) : peers.length
   };
 }
-function bandError(sub, start, end, except, definition) {
+function bandError(sub, start, end, except, definition, t5 = english.t) {
   const dynamic = !!(definition?.start_dynamic || definition?.end_dynamic);
-  if (!validDynamic(definition?.start_dynamic) || !validDynamic(definition?.end_dynamic)) return "Choose a solar event and an offset from -300 to 300 minutes.";
-  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start > 1440 || end < 0 || end > 1440 || !dynamic && start >= end || start % 5 || end % 5) return "Use five-minute times, with start before end. 23:59 means midnight.";
-  if (!except && sub.bands.length >= 10) return "Maximum ten time bands per sub-schedule.";
-  if (!dynamic && sub.bands.some((b3) => b3.id !== except && !b3.start_dynamic && !b3.end_dynamic && start < b3.end_minute && end > b3.start_minute)) return "Time bands cannot overlap.";
+  if (!validDynamic(definition?.start_dynamic) || !validDynamic(definition?.end_dynamic)) return t5("invalidSolar");
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start > 1440 || end < 0 || end > 1440 || !dynamic && start >= end || start % 5 || end % 5) return t5("invalidTime");
+  if (!except && sub.bands.length >= 10) return t5("limit");
+  if (!dynamic && sub.bands.some((b3) => b3.id !== except && !b3.start_dynamic && !b3.end_dynamic && start < b3.end_minute && end > b3.start_minute)) return t5("overlap");
   return "";
 }
 function clampEndpoint(sub, band, endpoint, minute, solar) {
@@ -856,33 +1363,33 @@ function validState(value, cap) {
   if (["date", "time", "datetime"].includes(cap.kind ?? "")) return value.length > 0;
   return (cap.options ?? []).includes(value);
 }
-function draftError(draft, caps) {
+function draftError(draft, caps, t5 = english.t) {
   if (draft.deleted) return "";
   const section = draft.section;
-  if (!section.name.trim()) return "Enter a section name.";
-  if (!section.entities.length) return "Add at least one writable entity.";
+  if (!section.name.trim()) return t5("enterSchedule");
+  if (!section.entities.length) return t5("needEntity");
   const seen = /* @__PURE__ */ new Set();
   for (const sub of section.sub_schedules) {
-    if (!sub.days.length) return "Select at least one day in every sub-schedule.";
-    if (sub.days.some((d3) => seen.has(d3))) return "A weekday can belong to only one sub-schedule.";
+    if (!sub.days.length) return t5("needDays");
+    if (sub.days.some((d3) => seen.has(d3))) return t5("duplicateDay");
     sub.days.forEach((d3) => seen.add(d3));
     for (const b3 of sub.bands) {
-      const error = bandError(sub, b3.start_minute, b3.end_minute, b3.id, b3);
+      const error = bandError(sub, b3.start_minute, b3.end_minute, b3.id, b3, t5);
       if (error) return error;
     }
   }
   for (const member of section.entities) {
     const setting = draft.settings[member.entity_key];
     const cap = caps.find((c5) => c5.entity_id === setting.entity_id);
-    if (!cap?.supported) return `Unsupported device: ${setting.entity_id}`;
+    if (!cap?.supported) return t5("unsupported", { name: setting.entity_id });
     if (!setting.entity_id.startsWith("climate.")) {
-      if (!validState(member.start_state, cap) || !validState(member.end_state, cap)) return `Choose valid Start and Stop states for ${cap.name}.`;
-      if (cap.kind === "number" && [member.start_unit, member.end_unit].some((unit) => unit !== void 0 && unit !== (cap.unit ?? ""))) return `Unit changed; choose both values again for ${cap.name}.`;
+      if (!validState(member.start_state, cap) || !validState(member.end_state, cap)) return t5("invalidStatesFor", { name: cap.name });
+      if (cap.kind === "number" && [member.start_unit, member.end_unit].some((unit) => unit !== void 0 && unit !== (cap.unit ?? ""))) return t5("newUnit", { name: cap.name });
       continue;
     }
     for (const value of [setbackFor(member, setting), member.target]) {
-      if (!value) return `Choose temperatures for ${cap.name}.`;
-      if (value.unit === cap.unit && !validTemperature(value.value, cap)) return `Correct temperature for ${cap.name}.`;
+      if (!value) return t5("needTemp", { name: cap.name });
+      if (value.unit === cap.unit && !validTemperature(value.value, cap)) return t5("fixTemp", { name: cap.name });
     }
   }
   return "";
@@ -919,6 +1426,7 @@ var calendarClockPath = "M15,13H16.5V15.82L18.94,17.23L18.19,18.53L15,16.69V13M1
 var SchedulingTimeline = class extends i4 {
   constructor() {
     super(...arguments);
+    this.t = english.t;
     this.sub = { id: "", days: [], bands: [] };
     this.previewDay = "";
     this.edit = false;
@@ -927,7 +1435,7 @@ var SchedulingTimeline = class extends i4 {
     this.canvasWidth = 900;
   }
   static {
-    this.properties = { sub: { attribute: false }, solarMinutes: { attribute: false }, previewSolarMinutes: { attribute: false }, previewSub: { attribute: false }, previewDay: { type: String }, edit: { type: Boolean }, minute: { type: Number }, showCurrentTime: { type: Boolean }, canvasWidth: { state: true }, activeMarker: { state: true } };
+    this.properties = { t: { attribute: false }, sub: { attribute: false }, solarMinutes: { attribute: false }, previewSolarMinutes: { attribute: false }, previewSub: { attribute: false }, previewDay: { type: String }, edit: { type: Boolean }, minute: { type: Number }, showCurrentTime: { type: Boolean }, canvasWidth: { state: true }, activeMarker: { state: true } };
   }
   static {
     this.styles = i`
@@ -956,7 +1464,7 @@ var SchedulingTimeline = class extends i4 {
     return bandDisabled(sub, now) || bandDisabled(band, now);
   }
   oneOffBadge(center) {
-    return w`<g class="one-off-badge" transform=${`translate(${center} 16) scale(1.3)`} role="img" aria-label="One-off time band"><circle r="10"/><path class="one-off-icon" transform="scale(.5833333333) translate(-13 -12)" d=${calendarClockPath} aria-hidden="true"/></g>`;
+    return w`<g class="one-off-badge" transform=${`translate(${center} 16) scale(1.3)`} role="img" aria-label=${this.t("onceBand")}><circle r="10"/><path class="one-off-icon" transform="scale(.5833333333) translate(-13 -12)" d=${calendarClockPath} aria-hidden="true"/></g>`;
   }
   position(event) {
     const canvas = this.shadowRoot.querySelector("svg");
@@ -1095,25 +1603,25 @@ var SchedulingTimeline = class extends i4 {
     markers.sort((a3, b3) => Number(a3.key === this.activeMarker) - Number(b3.key === this.activeMarker));
     const selected = markers.find((marker) => marker.key === this.activeMarker);
     const unavailable = this.sub.bands.filter((band) => !resolvedBand(band, this.solarMinutes));
-    return b2`<svg class=${`${this.edit ? "editing " : ""}${this.canvasWidth < 760 ? "compact" : ""}`} viewBox=${`0 0 ${this.canvasWidth} 150`} aria-label="Daily schedule, 00:00 to end of day midnight" @dblclick=${this.doubleClick} @contextmenu=${(e5) => e5.preventDefault()} @pointerdown=${(e5) => this.down(e5)} @pointermove=${this.move} @pointerup=${this.up} @pointercancel=${this.cancel} @pointerleave=${() => {
+    return b2`<svg class=${`${this.edit ? "editing " : ""}${this.canvasWidth < 760 ? "compact" : ""}`} viewBox=${`0 0 ${this.canvasWidth} 150`} aria-label=${this.t("daily")} @dblclick=${this.doubleClick} @contextmenu=${(e5) => e5.preventDefault()} @pointerdown=${(e5) => this.down(e5)} @pointermove=${this.move} @pointerup=${this.up} @pointercancel=${this.cancel} @pointerleave=${() => {
       if (!this.gesture?.band) this.cancel();
     }}>
       <line class="axis" x1="40" y1="108" x2=${this.canvasWidth - 40} y2="108" stroke="currentColor" stroke-width="3"/>
       ${Array.from({ length: 25 }, (_2, hour) => w`<line x1=${x2(hour * 60)} y1="100" x2=${x2(hour * 60)} y2="117" stroke="currentColor"/><text class=${`axis-label ${hour % 2 ? "odd" : ""}`} x=${x2(hour * 60)} y="141" text-anchor="middle">${time(hour * 60)}</text>`)}
-      ${unavailable.map((band, index) => w`<text class=${`unavailable-band ${this.disabled(band) ? "disabled-label" : ""}`} x="40" y=${18 + index * 14} role=${this.edit ? "button" : "img"} tabindex=${this.edit ? "0" : "-1"} aria-label=${this.edit ? "Edit unavailable dynamic time band" : "Solar event unavailable"} @click=${() => {
+      ${unavailable.map((band, index) => w`<text class=${`unavailable-band ${this.disabled(band) ? "disabled-label" : ""}`} x="40" y=${18 + index * 14} role=${this.edit ? "button" : "img"} tabindex=${this.edit ? "0" : "-1"} aria-label=${this.edit ? this.t("solarEdit") : this.t("noSolar")} @click=${() => {
       if (this.edit) this.emit("band-edit", band);
     }} @keydown=${(e5) => {
       if (this.edit && e5.key === "Enter") {
         this.emit("band-edit", band);
         e5.preventDefault();
       }
-    }}>${this.disabled(band) ? "Disabled \xB7 " : ""}Solar event unavailable *</text>`)}
+    }}>${this.disabled(band) ? this.t("disabled") + " \xB7 " : ""}${this.t("noSolar")} *</text>`)}
       <g class=${`active-schedule ${this.previewSub ? "dimmed" : ""}`}>
       ${this.sub.bands.map((b3) => {
       const minutes = resolvedBand(b3, this.solarMinutes);
       return minutes ? w`<g class=${this.disabled(b3) ? "disabled-band" : ""}><rect class="band-hit" x=${x2(minutes[0]) + 14} y="30" width=${Math.max(0, x2(minutes[1]) - x2(minutes[0]) - 28)} height="78" fill="transparent" @pointerdown=${(e5) => {
         if (this.edit) this.down(e5, b3);
-      }}/><line x1=${x2(minutes[0])} y1="78" x2=${x2(minutes[1])} y2="78" stroke="currentColor" stroke-dasharray="6 5" pointer-events="none"/>${this.disabled(b3) ? w`<text class="disabled-label" x=${x2((minutes[0] + minutes[1]) / 2)} y=${b3.one_off ? 126 : 24} text-anchor="middle">Disabled</text>` : A}</g>` : A;
+      }}/><line x1=${x2(minutes[0])} y1="78" x2=${x2(minutes[1])} y2="78" stroke="currentColor" stroke-dasharray="6 5" pointer-events="none"/>${this.disabled(b3) ? w`<text class="disabled-label" x=${x2((minutes[0] + minutes[1]) / 2)} y=${b3.one_off ? 126 : 24} text-anchor="middle">${this.t("disabled")}</text>` : A}</g>` : A;
     })}
       ${c4(markers, (marker) => marker.key, ({ key, band: b3, endpoint }) => {
       const start = endpoint === "start_minute";
@@ -1126,7 +1634,7 @@ var SchedulingTimeline = class extends i4 {
       const bottom = !start && compact ? 104 : 88;
       const center = x2(minute) + offset;
       const labelY = (top + bottom) / 2;
-      return w`<g data-marker=${key} class="marker ${start ? "start" : "end"} ${b3.one_off ? "one-off" : ""} ${this.disabled(b3) ? "disabled" : ""} ${key === this.activeMarker ? "selected" : ""}" role="button" tabindex="0" aria-pressed=${key === this.activeMarker} aria-label=${`${b3.one_off ? "One-off. " : ""}${this.disabled(b3) ? "Disabled. " : ""}${start ? "Target start" : "Setback stop"} ${time(minute)}${minute === 1440 ? " End of day / midnight" : ""}. ${this.edit ? "Enter edits, Delete removes band, arrows adjust five minutes." : "Select to bring forward. Tab selects overlapping markers."}`}
+      return w`<g data-marker=${key} class="marker ${start ? "start" : "end"} ${b3.one_off ? "one-off" : ""} ${this.disabled(b3) ? "disabled" : ""} ${key === this.activeMarker ? "selected" : ""}" role="button" tabindex="0" aria-pressed=${key === this.activeMarker} aria-label=${`${b3.one_off ? this.t("once") + ". " : ""}${this.disabled(b3) ? this.t("disabled") + ". " : ""}${start ? this.t("targetStart") : this.t("setbackStop")} ${time(minute)}${minute === 1440 ? " " + this.t("endDay") : ""}. ${this.edit ? this.t("editKeys") : this.t("selectKeys")}`}
             @pointerdown=${(e5) => this.down(e5, b3, endpoint)}
             @focus=${() => {
         if (this.activeMarker !== key) this.promote(key, true);
@@ -1168,18 +1676,18 @@ var SchedulingTimeline = class extends i4 {
       return minutes ? this.oneOffBadge(x2((minutes[0] + minutes[1]) / 2)) : A;
     })}
       ${this.showCurrentTime ? w`<line class="current-line" x1=${x2(this.minute)} y1="31" x2=${x2(this.minute)} y2="149" stroke="var(--orange,#ff861f)" stroke-width="3.5" pointer-events="none"/>` : A}
-      ${this.previewSub ? w`<g class="ghost-preview" role="img" aria-label=${`Preview ${this.previewDay} sub-schedule`}>${this.previewSub.bands.map((band) => {
+      ${this.previewSub ? w`<g class="ghost-preview" role="img" aria-label=${this.t("previewDay", { day: this.previewDay })}>${this.previewSub.bands.map((band) => {
       const minutes = resolvedBand(band, this.previewSolarMinutes);
-      return minutes ? w`<g class=${`${this.disabled(band, this.previewSub) ? "disabled-preview" : ""} ${band.one_off ? "one-off-preview" : ""}`}><line class="ghost-connector" x1=${x2(minutes[0])} y1="68" x2=${x2(minutes[1])} y2="68"/>${band.one_off ? this.oneOffBadge(x2((minutes[0] + minutes[1]) / 2)) : A}${this.disabled(band, this.previewSub) ? w`<text class="disabled-label" x=${x2((minutes[0] + minutes[1]) / 2)} y=${band.one_off ? 126 : 24} text-anchor="middle">Disabled</text>` : A}${["start_minute", "end_minute"].map((endpoint) => {
+      return minutes ? w`<g class=${`${this.disabled(band, this.previewSub) ? "disabled-preview" : ""} ${band.one_off ? "one-off-preview" : ""}`}><line class="ghost-connector" x1=${x2(minutes[0])} y1="68" x2=${x2(minutes[1])} y2="68"/>${band.one_off ? this.oneOffBadge(x2((minutes[0] + minutes[1]) / 2)) : A}${this.disabled(band, this.previewSub) ? w`<text class="disabled-label" x=${x2((minutes[0] + minutes[1]) / 2)} y=${band.one_off ? 126 : 24} text-anchor="middle">${this.t("disabled")}</text>` : A}${["start_minute", "end_minute"].map((endpoint) => {
         const start = endpoint === "start_minute", minute = minutes[start ? 0 : 1], center = x2(minute), dynamic = start ? band.start_dynamic : band.end_dynamic;
         return w`<g class="ghost-endpoint"><path class=${`ghost-marker ${start ? "start" : "end"}`} d=${`M ${center} 108 L ${center - 9} 82 L ${center - 9} 30 L ${center + 9} 30 L ${center + 9} 82 Z`}/><text x=${center} y="56" text-anchor="middle" dominant-baseline="central" transform=${`rotate(-90 ${center} 56)`}>${time(minute)}${dynamic ? " *" : ""}</text></g>`;
       })}</g>` : A;
     })}</g>` : A}
-      ${this.showCurrentTime ? w`<g class="current-label" role="img" aria-label=${`Current time ${time(this.minute)}`} pointer-events="none">
+      ${this.showCurrentTime ? w`<g class="current-label" role="img" aria-label=${this.t("currentTime", { time: time(this.minute) })} pointer-events="none">
         <rect x=${x2(this.minute) - 32} y="1" width="64" height="30" rx="8"/>
         <text x=${x2(this.minute)} y="22" text-anchor="middle">${time(this.minute)}</text>
       </g>` : A}
-    </svg>${this.edit ? b2`<div class="marker-tools">${selected ? b2`<button @click=${() => this.emit("band-edit", selected.band)}>Edit times</button><button @click=${() => this.emit("band-delete", selected.band)}>Delete band…</button>` : A}</div>` : A}`;
+    </svg>${this.edit ? b2`<div class="marker-tools">${selected ? b2`<button @click=${() => this.emit("band-edit", selected.band)}>${this.t("editTimes")}</button><button @click=${() => this.emit("band-delete", selected.band)}>${this.t("deleteMarker")}</button>` : A}</div>` : A}`;
   }
 };
 if (!customElements.get("hsm-timeline")) customElements.define("hsm-timeline", SchedulingTimeline);
@@ -1190,22 +1698,213 @@ function localDateTime(zone, date = /* @__PURE__ */ new Date()) {
   const part = (type) => parts.find((value) => value.type === type).value;
   return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
 }
-function awayUntilLabel(value, zone) {
-  return new Intl.DateTimeFormat("en-GB", { timeZone: zone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: "short" }).format(new Date(value));
+function awayUntilLabel(value, zone, locale = "en-GB") {
+  return new Intl.DateTimeFormat(locale, { timeZone: zone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: "short" }).format(new Date(value));
+}
+
+// src/policy.ts
+function group(name, title, selected, choices, set, locked = false) {
+  return b2`<fieldset class="policy" ?disabled=${locked}>
+    <legend>${title}</legend>
+    ${choices.map(([value, label, description]) => b2`
+      <label class=${selected === value ? "chosen" : ""}>
+        <input type="radio" name=${name} value=${value} aria-label=${label} aria-describedby=${`${name}-${value}`}
+          .checked=${selected === value} @change=${() => set(value)}>
+        <span><strong>${label}</strong><small id=${`${name}-${value}`}>${description}</small></span>
+      </label>`)}
+  </fieldset>`;
+}
+function policyFields(scope, draft, changed, t5) {
+  const inherit = (field) => scope === "global" ? [] : [["inherit", t5("inherit"), t5(`${scope === "band" ? "band" : "inherit"}${field}`)]];
+  return b2`
+    ${group("enforcement", t5("enforcement"), draft.enforcement ?? (scope === "global" ? "flexible" : "inherit"), [
+    ...inherit("Enforcement"),
+    ["flexible", t5("flexible"), t5("flexibleHelp")],
+    ["strict", t5("strict"), t5("strictHelp")]
+  ], (value) => {
+    draft.enforcement = value;
+    changed();
+  })}
+    ${group("recovery", t5("recovery"), draft.recovery ?? (scope === "global" ? "enabled" : "inherit"), [
+    ...inherit("Recovery"),
+    ["enabled", t5("enabled"), t5("recoverHelp")],
+    ["disabled", t5("disabled"), t5("skipHelp")]
+  ], (value) => {
+    draft.recovery = value;
+    changed();
+  })}`;
+}
+function recurrence(oneOff, locked, set, t5) {
+  return group("recurrence", t5("recurrence"), oneOff ? "once" : "recurring", [
+    ["recurring", t5("recurring"), t5("repeatHelp")],
+    ["once", t5("once"), t5("onceHelp")]
+  ], (value) => set(value === "once"), locked);
+}
+
+// src/entity-picker.ts
+var pickerTag = "ha-entity-picker";
+function hasPickerContext(host, contexts) {
+  return contexts.every((context) => {
+    let provided = false;
+    host.dispatchEvent(Object.assign(new Event("context-request", { bubbles: true, composed: true }), {
+      context,
+      contextTarget: host,
+      subscribe: false,
+      callback: (value) => {
+        provided = !!value;
+      }
+    }));
+    return provided;
+  });
+}
+async function loadPicker() {
+  let card = customElements.get("hui-entities-card");
+  if (!card?.getConfigElement) {
+    const load = window.loadCardHelpers;
+    if (!load) return;
+    const helpers = await load();
+    helpers.createCardElement({ type: "entities", entities: [] });
+    card = await customElements.whenDefined("hui-entities-card");
+  }
+  if (!customElements.get(pickerTag) && card.getConfigElement) {
+    await card.getConfigElement();
+    await customElements.whenDefined(pickerTag);
+  }
+}
+async function nativePickerReady(host) {
+  let timeout;
+  try {
+    if (!hasPickerContext(host, ["states", "hassRegistries", "hassInternationalization", "hassConfig"])) return false;
+    if (!customElements.get(pickerTag)) {
+      await Promise.race([
+        loadPicker(),
+        customElements.whenDefined(pickerTag),
+        new Promise((resolve) => {
+          timeout = setTimeout(resolve, 2e3);
+        })
+      ]);
+    }
+    const picker = customElements.get(pickerTag);
+    return !!picker && "includeEntities" in picker.prototype && "value" in picker.prototype;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+async function nativeAreaReady(host, hass) {
+  let loader;
+  let timer;
+  try {
+    if (!hasPickerContext(host, ["areas", "floors", "entities", "devices", "states", "hassApi", "hassInternationalization"])) return false;
+    if (!customElements.get("ha-area-picker") && customElements.get("ha-selector") && host.shadowRoot) {
+      loader = Object.assign(document.createElement("ha-selector"), {
+        hass,
+        selector: { area: {} },
+        required: false,
+        disabled: true,
+        hidden: true,
+        inert: true
+      });
+      host.shadowRoot.append(loader);
+      await Promise.race([customElements.whenDefined("ha-area-picker"), new Promise((resolve) => {
+        timer = setTimeout(resolve, 1500);
+      })]);
+    }
+    const proto = customElements.get("ha-area-picker")?.prototype;
+    return !!proto && "noAdd" in proto && "excludeAreas" in proto && "value" in proto;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+    loader?.remove();
+  }
+}
+var allEntities = () => ({ domain: "", areaId: "" });
+var domainOf = (cap) => cap.entity_id.split(".")[0];
+function areaOf(hass, id) {
+  const entity = hass.entities?.[id];
+  return entity?.area_id || (entity?.device_id ? hass.devices?.[entity.device_id]?.area_id : void 0);
+}
+function matchesEntity(cap, hass, filters) {
+  return (!filters.domain || domainOf(cap) === filters.domain) && (!filters.areaId || !!hass.areas?.[filters.areaId] && areaOf(hass, cap.entity_id) === filters.areaId);
+}
+function filterChoices(choices, hass) {
+  const eligible = choices.filter((c5) => selectable(c5, hass));
+  const domains = [...new Set(eligible.map(domainOf))];
+  const ids = new Set(eligible.map((c5) => areaOf(hass, c5.entity_id)));
+  const areas = Object.values(hass.areas ?? {}).filter((area) => ids.has(area.area_id));
+  return { domains, areas };
+}
+function entityChoices(caps, draft) {
+  const existing = new Set(draft.section.entities.map((m3) => draft.settings[m3.entity_key].entity_id));
+  return caps.filter((c5) => c5.supported && !existing.has(c5.entity_id));
+}
+function selectable(cap, hass) {
+  if (!cap?.available || !cap.supported) return false;
+  const entry = hass.entities?.[cap.entity_id];
+  if (entry?.disabled_by || entry?.device_id && hass.devices?.[entry.device_id]?.disabled_by) return false;
+  const state = hass.states[cap.entity_id];
+  return !!state && state.state !== "unavailable" && state.state !== "unknown";
+}
+
+// src/entity-types.ts
+var entityTypes = {
+  light: ["Lights", "\xC9clairages", "Lichter", "Luces", "Lampen"],
+  switch: ["Switches", "Interrupteurs", "Schalter", "Interruptores", "Schakelaars"],
+  climate: ["Climate", "Climatisation et chauffage", "Klima", "Climatizaci\xF3n", "Klimaat"],
+  cover: ["Covers", "Volets et stores", "Rolll\xE4den und Markisen", "Persianas y toldos", "Zonwering"],
+  input_boolean: ["Toggles", "Interrupteurs virtuels", "Schalter-Helfer", "Interruptores virtuales", "Schakelhulpen"],
+  automation: ["Automations", "Automatisations", "Automatisierungen", "Automatizaciones", "Automatiseringen"],
+  script: ["Scripts", "Scripts", "Skripte", "Scripts", "Scripts"],
+  remote: ["Remotes", "T\xE9l\xE9commandes", "Fernbedienungen", "Mandos a distancia", "Afstandsbedieningen"],
+  humidifier: ["Humidifiers", "Humidificateurs", "Luftbefeuchter", "Humidificadores", "Luchtbevochtigers"],
+  fan: ["Fans", "Ventilateurs", "Ventilatoren", "Ventiladores", "Ventilatoren"],
+  siren: ["Sirens", "Sir\xE8nes", "Sirenen", "Sirenas", "Sirenes"],
+  valve: ["Valves", "Vannes", "Ventile", "V\xE1lvulas", "Kleppen"],
+  vacuum: ["Vacuums", "Aspirateurs", "Staubsauger", "Aspiradoras", "Stofzuigers"],
+  lawn_mower: ["Lawn mowers", "Tondeuses", "Rasenm\xE4her", "Cortac\xE9spedes", "Grasmaaiers"],
+  media_player: ["Media players", "Lecteurs multim\xE9dias", "Medienspieler", "Reproductores multimedia", "Mediaspelers"],
+  alarm_control_panel: ["Alarm panels", "Centrales d\u2019alarme", "Alarmanlagen", "Paneles de alarma", "Alarmpanelen"],
+  number: ["Numbers", "Nombres", "Zahlen", "N\xFAmeros", "Getallen"],
+  input_number: ["Number helpers", "Entr\xE9es num\xE9riques", "Zahlen-Helfer", "Entradas num\xE9ricas", "Numerieke invoer"],
+  text: ["Text", "Texte", "Text", "Texto", "Tekst"],
+  input_text: ["Text helpers", "Entr\xE9es de texte", "Text-Helfer", "Entradas de texto", "Tekstinvoer"],
+  select: ["Selects", "Listes de choix", "Auswahlfelder", "Selectores", "Keuzelijsten"],
+  input_select: ["Dropdown helpers", "Listes d\xE9roulantes", "Auswahl-Helfer", "Listas desplegables", "Keuzehulpen"],
+  date: ["Dates", "Dates", "Datumsangaben", "Fechas", "Datums"],
+  time: ["Times", "Heures", "Uhrzeiten", "Horas", "Tijden"],
+  datetime: ["Dates and times", "Dates et heures", "Datum und Uhrzeit", "Fechas y horas", "Datums en tijden"],
+  input_datetime: ["Date/time helpers", "Entr\xE9es de date et heure", "Datums- und Zeithelfer", "Entradas de fecha y hora", "Datum- en tijdinvoer"],
+  lock: ["Locks", "Serrures", "Schl\xF6sser", "Cerraduras", "Sloten"],
+  water_heater: ["Water heaters", "Chauffe-eau", "Warmwasserbereiter", "Calentadores de agua", "Boilers"],
+  timer: ["Timers", "Minuteurs", "Timer", "Temporizadores", "Timers"],
+  group: ["Groups", "Groupes", "Gruppen", "Grupos", "Groepen"]
+};
+function typeName(domain, language) {
+  return Object.hasOwn(entityTypes, domain) ? format(entityTypes[domain], language) : domain.replaceAll("_", " ");
 }
 
 // src/card.ts
 var activationDurations = Array.from({ length: 24 }, (_2, i7) => (i7 + 1) * 15);
-var alreadyActive = "Schedule active already, this feature is to activate a schedule that is not active";
 var minuteMs = 6e4;
-function activationCountdown(deadline) {
+function activationCountdown(deadline, t5) {
   const minutes = Math.max(0, Math.ceil((Date.parse(deadline) - Date.now()) / minuteMs));
   const hours = Math.floor(minutes / 60), rest = minutes % 60;
-  return hours ? `${hours}h${rest ? `${rest}m` : ""}` : `${minutes}m`;
+  return (hours ? t5("hoursShort", { n: hours }) : "") + (rest || !hours ? t5("minutesShort", { n: rest }) : "");
 }
 var SchedulingManagerCard = class extends i4 {
   constructor() {
     super(...arguments);
+    this.i18n = english;
+    this.choice = "auto";
+    this.temporary = false;
+    this.refreshLanguage = () => {
+      this.temporary = false;
+      this.choice = readPreference(this.userId);
+      this.resolveLocale();
+      this.requestUpdate();
+    };
     this.hassViewSignature = "";
     this.caps = [];
     this.error = "";
@@ -1236,6 +1935,9 @@ var SchedulingManagerCard = class extends i4 {
       if (event.type === "pointerdown" && !(inside && day)) this.hidePeek();
     };
     this.epoch = 0;
+    this.operation = 0;
+    this.discovery = 0;
+    this.read = 0;
     this.retryDelay = 1e3;
     this.connectionMessage = "";
     this.connectionReady = () => {
@@ -1256,17 +1958,109 @@ var SchedulingManagerCard = class extends i4 {
     };
     this.previewLayout = () => {
       if (this.popup?.kind === "preview-subs") this.placePreviewOptions();
+      if (this.popup?.kind === "global") {
+        const rect = this.shadowRoot.querySelector(".settings-cog").getBoundingClientRect();
+        const menu = this.shadowRoot.querySelector(".popup-global");
+        if (!menu) return;
+        const top = Math.max(8, Math.min(rect.bottom + 6, innerHeight - 200));
+        menu.style.top = `${top}px`;
+        menu.style.maxHeight = `calc(100dvh - ${top + 8}px)`;
+        menu.style.right = `${Math.max(8, Math.min(innerWidth - rect.right, innerWidth - menu.offsetWidth - 8))}px`;
+      }
+    };
+    this.preferenceChanged = (event) => {
+      if (!event.key || this.userId && event.key === preferenceKey(this.userId)) this.refreshLanguage();
     };
   }
   static {
     this.properties = { hass: { attribute: false, noAccessor: true }, saved: { state: true }, draft: { state: true }, popup: { state: true }, confirmation: { state: true }, error: { state: true }, connectionMessage: { state: true }, busy: { state: true }, awayAction: { state: true }, clock: { state: true }, caps: { state: true }, filters: { state: true }, collapsedCategories: { state: true }, sharedTime: { state: true }, peek: { state: true } };
   }
+  get t() {
+    return this.i18n.t;
+  }
+  get canSetPolicy() {
+    return this.saved?.editable && !this.draft;
+  }
+  resolveLocale() {
+    const language = resolveLanguage(this.choice, this._hass?.language);
+    if (language !== this.i18n.language) {
+      this.i18n = new Localizer(language);
+      this.requestUpdate("i18n");
+    }
+  }
+  changeLanguage(event) {
+    this.choice = preference(event.target.value);
+    this.temporary = !savePreference(this.userId, this.choice);
+    this.resolveLocale();
+    this.requestUpdate();
+  }
+  languageField() {
+    const { t: t5 } = this.i18n;
+    return b2`<label class="language">${t5("language")}
+      <select aria-label=${t5("language")} aria-describedby="language-help" .value=${l3(this.choice)} @change=${this.changeLanguage}>
+        ${Object.entries(languages).map(([code, name]) => b2`<option value=${code} lang=${code === "auto" ? A : code} ?selected=${this.choice === code}>${name}</option>`)}
+      </select></label>
+      <small id="language-help" role="status">${t5(this.temporary ? "temporary" : "preference")}</small>`;
+  }
+  accept(data, previous) {
+    if (this.saved && (data.model.revision < this.saved.model.revision || previous && this.saved !== previous && data.model.revision === this.saved.model.revision)) return;
+    this.saved = data;
+    this.updateClock();
+  }
+  async mutate(message) {
+    const token = ++this.operation, previous = this.saved, popup = this.popup, draft = this.draft;
+    const current = () => token === this.operation && this.isConnected && this.popup === popup && this.draft === draft;
+    this.busy = true;
+    this.error = "";
+    try {
+      const data = await this.hass.callWS(message);
+      if (!current()) return false;
+      this.accept(data, previous);
+      return true;
+    } catch (error) {
+      if (current()) {
+        if (error?.code === "schedule_active") this.popup = { kind: "activation-notice" };
+        else this.fail(error);
+      }
+      return false;
+    } finally {
+      if (token === this.operation) {
+        this.busy = false;
+        this.awayAction = void 0;
+      }
+    }
+  }
   set hass(value) {
     this._hass = value;
-    const reconnect = this.isConnected && this.connection !== value.connection;
+    const changedUser = this.userId !== value.user?.id;
+    if (changedUser) {
+      this.userId = value.user?.id;
+      this.refreshLanguage();
+      this.saved = void 0;
+      this.draft = void 0;
+      this.popup = void 0;
+      this.error = "";
+      this.caps = [];
+      this.filters = allFilters();
+      this.collapsedCategories = /* @__PURE__ */ new Set();
+      this.hidePeek();
+      this.confirmation?.resolve(false);
+      this.confirmation = void 0;
+    } else this.resolveLocale();
+    const reconnect = this.isConnected && (changedUser || this.connection !== value.connection);
     if (reconnect) void this.connect();
     const ids = new Set(Object.values({ ...this.saved?.model.entity_settings, ...this.draft?.settings }).map((setting) => setting.entity_id));
-    const signature = JSON.stringify([viewTitle(this), ...Array.from(ids, (eid) => {
+    const registry = [];
+    if (this.popup?.kind === "entities") {
+      const p4 = this.popup;
+      for (const cap of this.caps) if (cap.supported) {
+        ids.add(cap.entity_id);
+        registry.push([areaOf(value, cap.entity_id), selectable(cap, value)]);
+        if (cap.entity_id === p4.selected && !matchesEntity(cap, value, p4.filters)) this.changeFilters(p4, p4.filters);
+      }
+      registry.push(Object.values(value.areas ?? {}).map((a3) => [a3.area_id, a3.name]));
+    }
+    const signature = JSON.stringify([viewTitle(this), registry, ...Array.from(ids, (eid) => {
       const state = value.states[eid];
       return [eid, state?.attributes.friendly_name, !!state, state?.state === "unknown" || state?.state === "unavailable"];
     })]);
@@ -1286,6 +2080,9 @@ var SchedulingManagerCard = class extends i4 {
   }
   connectedCallback() {
     super.connectedCallback();
+    this.refreshLanguage();
+    window.addEventListener("storage", this.preferenceChanged);
+    window.addEventListener("scheduling-manager-language", this.refreshLanguage);
     this.interval = setInterval(() => this.updateClock(), 3e4);
     document.addEventListener("visibilitychange", this.resume);
     window.addEventListener("beforeunload", this.beforeClose);
@@ -1306,6 +2103,8 @@ var SchedulingManagerCard = class extends i4 {
     super.disconnectedCallback();
     this.stopConnectionAttempt();
     this.unwatchConnection();
+    window.removeEventListener("storage", this.preferenceChanged);
+    window.removeEventListener("scheduling-manager-language", this.refreshLanguage);
     clearInterval(this.interval);
     document.removeEventListener("visibilitychange", this.resume);
     clearTimeout(this.activationTimer);
@@ -1334,10 +2133,7 @@ var SchedulingManagerCard = class extends i4 {
     try {
       if (!await this.load(token)) return;
       const unsubscribe = await connection.subscribeMessage((data) => {
-        if (token === this.epoch) {
-          this.saved = data;
-          this.updateClock();
-        }
+        if (token === this.epoch) this.accept(data);
       }, { type: "scheduling_manager/subscribe" });
       if (token !== this.epoch) unsubscribe();
       else this.unsubscribe = unsubscribe;
@@ -1350,6 +2146,12 @@ var SchedulingManagerCard = class extends i4 {
     }
   }
   stopConnectionAttempt() {
+    this.operation++;
+    this.discovery++;
+    this.read++;
+    this.busy = false;
+    this.awayAction = void 0;
+    if (this.popup?.kind === "entities" && this.popup.loading) this.popup = void 0;
     this.epoch++;
     clearTimeout(this.retry);
     this.retry = void 0;
@@ -1364,33 +2166,34 @@ var SchedulingManagerCard = class extends i4 {
   retryConnection(error, token) {
     if (token !== this.epoch || !this.isConnected) return;
     const failure = error;
-    this.connectionMessage = failure?.code === "unknown_command" || failure?.code === "not_loaded" ? "Waiting for Visual Scheduler to finish starting. Retrying automatically\u2026" : `Unable to connect to Visual Scheduler. Retrying automatically\u2026 (${failure?.message ?? String(error)})`;
+    this.connectionMessage = failure?.code === "unknown_command" || failure?.code === "not_loaded" ? () => this.t("waiting") : () => this.t("reconnect", { error: failure?.message ?? String(error) });
     clearTimeout(this.retry);
     this.retry = setTimeout(() => void this.connect(), this.retryDelay);
     this.retryDelay = Math.min(this.retryDelay * 2, 3e4);
   }
   async load(token = this.epoch) {
     if (!this._hass) return false;
-    const hass = this.hass;
+    const hass = this.hass, previous = this.saved, read = ++this.read;
     try {
       const saved = await hass.callWS({ type: "scheduling_manager/get" });
-      const caps = await hass.callWS({ type: "scheduling_manager/capabilities" });
       if (token !== this.epoch || !this.isConnected) return false;
-      this.saved = saved;
-      this.caps = caps;
-      this.updateClock();
+      if (read === this.read) this.accept(saved, previous);
       return true;
     } catch (e5) {
-      this.retryConnection(e5, token);
+      if (read === this.read) this.retryConnection(e5, token);
       return false;
     }
   }
   async refreshCaps() {
+    const token = ++this.discovery, draft = this.draft, popup = this.popup;
+    const current = () => token === this.discovery && this.isConnected && draft === this.draft && popup === this.popup;
     try {
-      this.caps = await this.hass.callWS({ type: "scheduling_manager/capabilities" });
+      const caps = await this.hass.callWS({ type: "scheduling_manager/capabilities" });
+      if (!current()) return false;
+      this.caps = caps;
       return true;
     } catch (e5) {
-      this.fail(e5);
+      if (current()) this.fail(e5);
       return false;
     }
   }
@@ -1406,8 +2209,8 @@ var SchedulingManagerCard = class extends i4 {
   }
   cardUpdateNotice() {
     const available = this.saved?.card_version;
-    if (!available || available === "2.2.4") return A;
-    return b2`<div class="card-update"><p role="status">Reload the dashboard to use Visual Scheduler ${available}.${this.draft ? " Save or cancel your schedule edits first." : this.reloadBlocked ? " Finish the current action first." : ""}</p><button type="button" ?disabled=${this.reloadBlocked} @click=${this.reloadDashboard}>Reload dashboard</button></div>`;
+    if (!available || available === "2.3.0") return A;
+    return b2`<div class="card-update"><p role="status">${this.t("reloadNotice", { version: available })}${this.reloadBlocked ? " " + this.t(this.draft ? "finishEdit" : "finishAction") : ""}</p><button type="button" ?disabled=${this.reloadBlocked} @click=${this.reloadDashboard}>${this.t("reload")}</button></div>`;
   }
   hidePeek() {
     clearTimeout(this.peekTimer);
@@ -1506,7 +2309,8 @@ var SchedulingManagerCard = class extends i4 {
     if (!this.sharedTime || Object.keys(next).some((key) => Math.abs(next[key] - this.sharedTime[key]) > 0.5)) this.sharedTime = next;
   }
   fail(error) {
-    this.error = error?.message ?? String(error);
+    const failure = error;
+    this.error = () => this.i18n.feedback(failure?.message ?? String(error), failure?.code);
   }
   changed() {
     this.draft = { ...this.draft };
@@ -1529,12 +2333,13 @@ var SchedulingManagerCard = class extends i4 {
     }
   }
   ask(message) {
+    const epoch = this.epoch, draft = this.draft;
     return new Promise((resolve) => {
-      this.confirmation = { message, resolve };
+      this.confirmation = { message, resolve: (yes) => resolve(yes && epoch === this.epoch && draft === this.draft) };
     });
   }
   async discard() {
-    if (this.draft && !await this.ask("Discard these unsaved changes?")) return false;
+    if (this.draft && !await this.ask(() => this.t("discard"))) return false;
     this.draft = void 0;
     this.popup = void 0;
     this.error = "";
@@ -1553,7 +2358,7 @@ var SchedulingManagerCard = class extends i4 {
     const draft = this.draft;
     const invalid = draftError(draft, this.caps);
     if (invalid) {
-      this.error = invalid;
+      this.error = () => draftError(draft, this.caps, this.t);
       return;
     }
     for (const sub of draft.section.sub_schedules) {
@@ -1569,47 +2374,32 @@ var SchedulingManagerCard = class extends i4 {
     this.error = "";
     const settings = {};
     if (!draft.deleted) for (const member of draft.section.entities) settings[member.entity_key] = draft.settings[member.entity_key];
-    try {
-      this.saved = await this.hass.callWS({ type: "scheduling_manager/save_section", expected_revision: draft.revision, operation: draft.deleted ? "delete" : "upsert", section_id: draft.section.id, ...!draft.deleted ? { section: draft.section, settings, display_position: draft.display_position } : {} });
+    if (await this.mutate({ type: "scheduling_manager/save_section", expected_revision: draft.revision, operation: draft.deleted ? "delete" : "upsert", section_id: draft.section.id, ...!draft.deleted ? { section: draft.section, settings, display_position: draft.display_position } : {} }) && this.draft === draft) {
       this.draft = void 0;
       this.popup = void 0;
-    } catch (e5) {
-      this.fail(e5);
-    } finally {
-      this.busy = false;
     }
   }
   openAway() {
     this.hidePeek();
     this.error = "";
     const until = this.saved.model.away_until;
-    this.popup = { kind: "away", mode: until ? "until" : "now", until: localDateTime(this.saved.timezone, until ? new Date(until) : new Date(Date.now() + 864e5)) };
+    this.popup = { kind: "away", revision: this.saved.model.revision, mode: until ? "until" : "now", until: localDateTime(this.saved.timezone, until ? new Date(until) : new Date(Date.now() + 864e5)) };
+  }
+  async rebind(key, replacement) {
+    const saved = this.saved, id = saved.model.entity_settings[key].entity_id;
+    if (await this.ask(() => this.t("confirmRebind", { id })) && this.saved === saved) {
+      await this.mutate({ type: "scheduling_manager/rebind", entity_key: key, replacement_id: replacement, expected_revision: saved.model.revision });
+    }
   }
   async away(enabled, until) {
     this.busy = true;
     this.awayAction = enabled ? "on" : "off";
     this.error = "";
-    try {
-      this.saved = await this.hass.callWS({ type: "scheduling_manager/set_away", away: enabled, expected_revision: this.saved.model.revision, ...until !== void 0 ? { until } : {} });
-      return true;
-    } catch (e5) {
-      this.fail(e5);
-      return false;
-    } finally {
-      this.busy = false;
-      this.awayAction = void 0;
-    }
+    const revision = this.popup?.kind === "away" ? this.popup.revision : this.saved.model.revision;
+    return this.mutate({ type: "scheduling_manager/set_away", away: enabled, expected_revision: revision, ...until !== void 0 ? { until } : {} });
   }
   async toggleSection(section) {
-    this.busy = true;
-    this.error = "";
-    try {
-      this.saved = await this.hass.callWS({ type: "scheduling_manager/set_section_enabled", expected_revision: this.saved.model.revision, section_id: section.id, enabled: section.enabled === false });
-    } catch (e5) {
-      this.fail(e5);
-    } finally {
-      this.busy = false;
-    }
+    await this.mutate({ type: "scheduling_manager/set_section_enabled", expected_revision: this.saved.model.revision, section_id: section.id, enabled: section.enabled === false });
   }
   toggleActivation(section) {
     this.hidePeek();
@@ -1643,30 +2433,21 @@ var SchedulingManagerCard = class extends i4 {
     }, next);
   }
   async setActivation(sectionId, active, minutes) {
-    this.busy = true;
-    this.error = "";
-    try {
-      this.saved = await this.hass.callWS({ type: "scheduling_manager/set_activation", expected_revision: this.saved.model.revision, section_id: sectionId, active, ...minutes !== void 0 ? { minutes } : {} });
-      if (this.popup?.kind === "activation-start") this.popup = void 0;
-    } catch (e5) {
-      if (e5?.code === "schedule_active") this.popup = { kind: "activation-notice" };
-      else this.fail(e5);
-    } finally {
-      this.busy = false;
-    }
+    const popup = this.popup;
+    if (await this.mutate({ type: "scheduling_manager/set_activation", expected_revision: this.saved.model.revision, section_id: sectionId, active, ...minutes !== void 0 ? { minutes } : {} }) && popup === this.popup && popup?.kind === "activation-start") this.popup = void 0;
   }
   addBand(detail) {
     const sub = this.draft.section.sub_schedules[this.draft.selected];
     if (sub.bands.length >= 10) {
-      this.error = "Maximum ten bands per sub-schedule.";
+      this.error = () => this.t("limit");
       return;
     }
     if (detail.reason) {
       if (detail.method === "doubleclick") {
-        this.error = "A one-hour band does not fit here. Use Add time band to choose another interval.";
+        this.error = () => this.t("noHour");
         return;
       }
-      this.popup = { kind: "band", start: time(Math.min(detail.start, 1435)), end: time(Math.min(detail.end, 1440)), reason: "A full one-hour band does not fit here. Choose a shorter free interval explicitly." };
+      this.popup = { kind: "band", start: time(Math.min(detail.start, 1435)), end: time(Math.min(detail.end, 1440)), reason: true };
       return;
     }
     sub.bands.push({ id: uuid(), start_minute: detail.start, end_minute: detail.end });
@@ -1674,7 +2455,7 @@ var SchedulingManagerCard = class extends i4 {
     this.changed();
   }
   async removeBand(band) {
-    if (await this.ask(`Delete time band ${time(band.start_minute)}\u2013${time(band.end_minute)}? The change takes effect on Save.`)) {
+    if (await this.ask(() => this.t("confirmBand", { start: time(band.start_minute), stop: time(band.end_minute) }))) {
       const sub = this.draft.section.sub_schedules[this.draft.selected];
       sub.bands = sub.bands.filter((b3) => b3.id !== band.id);
       this.changed();
@@ -1683,7 +2464,30 @@ var SchedulingManagerCard = class extends i4 {
     return false;
   }
   editBand(band) {
-    this.popup = { kind: "band", band, start: time(band.start_minute), end: time(band.end_minute), start_dynamic: band.start_dynamic ? { ...band.start_dynamic } : void 0, end_dynamic: band.end_dynamic ? { ...band.end_dynamic } : void 0, disabled: bandDisabled(band), disableMode: band.disabled_until ? "until" : "permanent", until: band.disabled_until, reason: "" };
+    this.popup = { kind: "band", band, settings: this.overrides(band), start: time(band.start_minute), end: time(band.end_minute), start_dynamic: band.start_dynamic ? { ...band.start_dynamic } : void 0, end_dynamic: band.end_dynamic ? { ...band.end_dynamic } : void 0, disabled: bandDisabled(band), disableMode: band.disabled_until ? "until" : "permanent", until: band.disabled_until };
+  }
+  overrides(value) {
+    return { enforcement: value.enforcement ?? "inherit", recovery: value.recovery ?? "inherit" };
+  }
+  openSettings() {
+    const model = this.saved.model;
+    this.error = "";
+    const original = { enforcement: model.enforcement ?? "flexible", recovery: model.recovery ?? "enabled" };
+    this.popup = { kind: "global", revision: model.revision, original, settings: { ...original } };
+  }
+  settingsButton(section) {
+    const kind = section ? "schedule" : "global";
+    const label = this.t(section ? "scheduleSettings" : "global");
+    return b2`<button type="button" class=${section ? "schedule-settings" : "settings-cog"}
+      aria-label=${label} title=${label} aria-haspopup="dialog" aria-expanded=${this.popup?.kind === kind}
+      ?disabled=${this.busy} @click=${() => {
+      if (!section) {
+        this.openSettings();
+        return;
+      }
+      this.error = "";
+      this.popup = { kind: "schedule", settings: this.overrides(section) };
+    }}><ha-icon icon=${section ? "mdi:tune" : "mdi:cog"} aria-hidden="true"></ha-icon></button>`;
   }
   solarFor(sub) {
     return this.saved?.solar_times?.[solarDate(this.saved.timezone, sub && !sub.days.includes(this.clock.day) ? sub.days[0] : void 0)];
@@ -1712,14 +2516,70 @@ var SchedulingManagerCard = class extends i4 {
     if (typeof value === "number" && oldUnit && cap?.unit && oldUnit !== cap.unit && ["\xB0C", "\xB0F"].includes(oldUnit) && ["\xB0C", "\xB0F"].includes(cap.unit)) value = cap.unit === "\xB0F" ? value * 9 / 5 + 32 : (value - 32) * 5 / 9;
     this.popup = { kind: "state", key, start, value };
   }
+  async showNewDraft(draft) {
+    await this.updateComplete;
+    if (!this.isConnected || this.draft !== draft || this.popup) return;
+    const editor = this.shadowRoot?.querySelector("section.editing");
+    const header = this.shadowRoot?.querySelector("header");
+    if (!editor || !header) return;
+    const inset = parseFloat(getComputedStyle(header).top) || 0;
+    const margin = inset + header.getBoundingClientRect().height + 8;
+    editor.style.scrollMarginTop = `${margin}px`;
+    editor.scrollIntoView({ block: "start", inline: "nearest", behavior: "instant" });
+    const overlap = header.getBoundingClientRect().bottom + 8 - editor.getBoundingClientRect().top;
+    if (overlap > 1) {
+      editor.style.scrollMarginTop = `${margin + overlap}px`;
+      editor.scrollIntoView({ block: "start", inline: "nearest", behavior: "instant" });
+    }
+    editor.style.removeProperty("scroll-margin-top");
+    await this.addEntity();
+  }
   async addEntity() {
-    const sectionId = this.draft?.section.id;
-    if (await this.refreshCaps() && sectionId && this.draft?.section.id === sectionId) this.popup = { kind: "entities", query: "" };
+    const token = ++this.discovery;
+    const draft = this.draft;
+    if (!draft || this.popup || !this.saved?.editable || this.busy) return;
+    const pending = { kind: "entities", loading: true, native: false, nativeArea: false, filters: allEntities(), query: "" };
+    this.error = "";
+    this.popup = pending;
+    try {
+      const [caps, native, nativeArea] = await Promise.all([
+        this.hass.callWS({ type: "scheduling_manager/capabilities" }),
+        nativePickerReady(this),
+        nativeAreaReady(this, this.hass)
+      ]);
+      if (token !== this.discovery || this.popup !== pending) return;
+      if (!this.isConnected || this.draft !== draft || this.busy || !this.saved?.editable) {
+        this.popup = void 0;
+        return;
+      }
+      this.caps = caps;
+      this.popup = { ...pending, loading: false, native, nativeArea };
+    } catch (error) {
+      if (token === this.discovery && this.popup === pending) {
+        this.popup = void 0;
+        this.fail(error);
+      }
+    }
   }
   async applyPopup(event) {
     event.preventDefault();
     const p4 = this.popup;
     this.error = "";
+    if (p4.kind === "global") {
+      if (this.busy) return;
+      if (!this.canSetPolicy || p4.settings.enforcement === p4.original.enforcement && p4.settings.recovery === p4.original.recovery) {
+        this.popup = void 0;
+        return;
+      }
+      if (await this.mutate({ type: "scheduling_manager/set_settings", expected_revision: p4.revision, ...p4.settings }) && this.popup === p4) this.popup = void 0;
+      return;
+    }
+    if (p4.kind === "schedule") {
+      Object.assign(this.draft.section, p4.settings);
+      this.changed();
+      this.popup = void 0;
+      return;
+    }
     if (p4.kind === "activation-notice") {
       this.popup = void 0;
       return;
@@ -1739,7 +2599,7 @@ var SchedulingManagerCard = class extends i4 {
       if (!await this.away(true, p4.mode === "until" ? p4.until : null)) return;
     } else if (p4.kind === "name") {
       if (!p4.value.trim()) {
-        this.error = "Enter a name.";
+        this.error = () => this.t("enterName");
         return;
       }
       try {
@@ -1749,10 +2609,12 @@ var SchedulingManagerCard = class extends i4 {
         return;
       }
       this.openEditingCategory();
+      this.popup = void 0;
+      return this.showNewDraft(this.draft);
     } else if (p4.kind === "category") {
       const name = p4.choice === "new" ? p4.name.trim() : p4.choice.startsWith("category:") ? p4.choice.slice(9) : null;
       if (p4.choice === "new" && !name) {
-        this.error = "Enter a category name.";
+        this.error = () => this.t("enterCategory");
         return;
       }
       if (categoryKey(this.draft.section) !== (name ? `category:${name}` : "none")) {
@@ -1761,12 +2623,12 @@ var SchedulingManagerCard = class extends i4 {
       }
       this.changed();
     } else if (p4.kind === "filters") {
-      this.filters = normalizeFilters(p4.filters, filterOptions(this.saved.model.schedules, this.saved.locations));
+      this.filters = normalizeFilters(p4.filters, filterOptions(this.saved.model.schedules, this.saved.locations, this.t));
       this.openEditingCategory();
     } else if (p4.kind === "temperature") {
       const cap = this.cap(p4.key);
       if (!cap || !validTemperature(p4.value, cap)) {
-        this.error = "Temperature is out of range or off the supported step.";
+        this.error = () => this.t("invalidTemp");
         return;
       }
       const value = { value: p4.value, unit: cap.unit };
@@ -1781,7 +2643,7 @@ var SchedulingManagerCard = class extends i4 {
     } else if (p4.kind === "state") {
       const cap = this.cap(p4.key);
       if (!cap || !validState(p4.value, cap)) {
-        this.error = "Choose a valid state for this entity.";
+        this.error = () => this.t("invalidState");
         return;
       }
       const member = this.draft.section.entities.find((m3) => m3.entity_key === p4.key);
@@ -1794,14 +2656,14 @@ var SchedulingManagerCard = class extends i4 {
       }
       this.changed();
     } else if (p4.kind === "entities") {
-      const cap = this.caps.find((c5) => c5.entity_id === p4.selected);
-      if (!cap || !cap.supported) {
-        this.error = "Select a writable entity.";
+      const cap = entityChoices(this.caps, this.draft).find((c5) => c5.entity_id === p4.selected);
+      if (!cap || !this.saved?.editable || !selectable(cap, this.hass) || !matchesEntity(cap, this.hass, p4.filters)) {
+        this.error = () => this.t("chooseEntity");
         return;
       }
       const climate = cap.entity_id.startsWith("climate.");
       if (climate ? p4.target === void 0 || p4.setback === void 0 || !validTemperature(p4.target, cap) || !validTemperature(p4.setback, cap) : !validState(p4.start, cap) || !validState(p4.end, cap)) {
-        this.error = climate ? "Choose valid temperatures." : "Choose valid Start and Stop states.";
+        this.error = () => climate ? this.t("invalidTemps") : this.t("invalidStates");
         return;
       }
       const existing = Object.entries(this.draft.settings).find(([, s5]) => s5.entity_id === cap.entity_id);
@@ -1812,7 +2674,7 @@ var SchedulingManagerCard = class extends i4 {
       this.changed();
     } else if (p4.kind === "sub-disable") {
       if (p4.disabled && p4.disableMode === "until" && !p4.until) {
-        this.error = "Choose a date and time to re-enable the sub-schedule.";
+        this.error = () => this.t("subDate");
         return;
       }
       delete p4.sub.enabled;
@@ -1834,12 +2696,13 @@ var SchedulingManagerCard = class extends i4 {
         }
       }
       const band = { id: p4.band?.id ?? uuid(), start_minute: start, end_minute: end, ...p4.start_dynamic ? { start_dynamic: { ...p4.start_dynamic } } : {}, ...p4.end_dynamic ? { end_dynamic: { ...p4.end_dynamic } } : {} };
+      Object.assign(band, this.overrides(p4.settings ?? {}));
       if (p4.band?.one_off || !p4.band && p4.one_off) band.one_off = true;
       if (p4.disabled && !band.one_off) {
         band.enabled = false;
         if (p4.disableMode === "until") {
           if (!p4.until) {
-            this.error = "Choose a date and time to re-enable the band.";
+            this.error = () => this.t("bandDate");
             return;
           }
           band.disabled_until = p4.until;
@@ -1847,7 +2710,7 @@ var SchedulingManagerCard = class extends i4 {
       }
       const error = bandError(sub, start, end, p4.band?.id, band);
       if (error) {
-        this.error = error;
+        this.error = () => bandError(sub, start, end, p4.band?.id, band, this.t);
         return;
       }
       if (p4.band) {
@@ -1863,22 +2726,40 @@ var SchedulingManagerCard = class extends i4 {
     }
     this.popup = void 0;
   }
-  chooseEntity(cap) {
-    const p4 = this.popup;
+  changeFilters(p4, filters) {
+    if (this.popup !== p4 || !this.draft) return;
+    const cap = entityChoices(this.caps, this.draft).find((c5) => c5.entity_id === p4.selected);
+    this.error = "";
+    if (p4.selected && (!cap || !matchesEntity(cap, this.hass, filters))) {
+      this.popup = { kind: "entities", native: p4.native, nativeArea: p4.nativeArea, filters, query: p4.query };
+      this.error = () => this.t("entityFilteredOut");
+    } else this.popup = { ...p4, filters };
+  }
+  chooseEntity(p4, id) {
+    if (this.popup !== p4 || !this.draft || !this.saved?.editable) return;
+    const cap = entityChoices(this.caps, this.draft).find((c5) => c5.entity_id === id);
+    const empty = { kind: "entities", native: p4.native, nativeArea: p4.nativeArea, filters: p4.filters, query: p4.query };
+    this.error = "";
+    if (!cap || !selectable(cap, this.hass) || !matchesEntity(cap, this.hass, p4.filters)) {
+      this.popup = empty;
+      if (id) this.error = () => this.t("chooseEntity");
+      return;
+    }
+    if (p4.selected === id) return;
     if (!cap.entity_id.startsWith("climate.")) {
       let suggested2 = cap.current ?? "";
       if (!validState(suggested2, cap)) suggested2 = cap.kind === "number" ? cap.min ?? 0 : cap.options?.[0] ?? "";
-      this.popup = { ...p4, selected: cap.entity_id, start: suggested2, end: suggested2 };
+      this.popup = { ...empty, selected: cap.entity_id, start: suggested2, end: suggested2 };
       return;
     }
     const existing = Object.values(this.draft.settings).find((s5) => s5.entity_id === cap.entity_id);
     const suggested = typeof cap.current === "number" && validTemperature(cap.current, cap) ? cap.current : cap.min;
     let setback = existing?.setback?.value ?? suggested;
     if (existing?.setback && existing.setback.unit !== cap.unit) setback = cap.unit === "\xB0F" ? setback * 9 / 5 + 32 : (setback - 32) * 5 / 9;
-    this.popup = { ...p4, selected: cap.entity_id, target: suggested, setback, shared: false };
+    this.popup = { ...empty, selected: cap.entity_id, target: suggested, setback, shared: false };
   }
   sharingField(p4, field, key) {
-    return b2`<div class="setback-sharing"><label class="filter-check"><input type="checkbox" aria-label="Share setback across schedules" .checked=${!!p4.shared} @change=${(event) => {
+    return b2`<div class="setback-sharing"><label class="filter-check"><input type="checkbox" aria-label=${this.t("share")} .checked=${!!p4.shared} @change=${(event) => {
       p4.shared = event.target.checked;
       if (p4.shared && key) {
         const other = this.saved.model.schedules.some((section) => section.id !== this.draft.section.id && section.entities.some((member) => member.entity_key === key && member.setback_shared));
@@ -1889,7 +2770,7 @@ var SchedulingManagerCard = class extends i4 {
         }
       }
       this.requestUpdate();
-    }}>Share setback across schedules</label><small>${p4.shared ? "Changes apply to schedules that opt in." : "Only this schedule."}</small></div>`;
+    }}>${this.t("share")}</label><small>${p4.shared ? this.t("sharedHelp") : this.t("localHelp")}</small></div>`;
   }
   trashIcon() {
     return b2`<svg class="trash-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>`;
@@ -1902,6 +2783,7 @@ var SchedulingManagerCard = class extends i4 {
     return `${index + 1}${name ? ` \xB7 ${name}` : ""}`;
   }
   section(section, editing) {
+    const { t: t5, days } = this.i18n;
     const draft = editing ? this.draft : void 0;
     const settings = draft?.settings ?? this.saved.model.entity_settings;
     const selected = draft?.selected ?? section.sub_schedules.findIndex((s5) => s5.days.includes(this.clock.day));
@@ -1912,86 +2794,100 @@ var SchedulingManagerCard = class extends i4 {
     const enabled = section.enabled !== false;
     const canActivate = this.saved.activation_allowed?.includes(section.id) ?? this.saved.editable;
     const deadline = this.saved.active_schedules?.[section.id] ? void 0 : this.saved.activation_until?.[section.id];
-    const countdown = deadline ? activationCountdown(deadline) : void 0;
-    const activationLabel = `${editing ? "Manual Activation" : "Activate Now"}${typeof section.activate_now === "number" ? ` (${section.activate_now}m)` : ""}`;
+    const countdown = deadline ? activationCountdown(deadline, t5) : void 0;
+    const duration = typeof section.activate_now === "number" ? ` (${t5("minutes", { n: section.activate_now })})` : "";
+    const activationLabel = t5(editing ? "manual" : "activateNow") + duration;
     const preview = !editing && this.peek?.sectionId === section.id ? section.sub_schedules.find((schedule) => schedule.id === this.peek.subId) : void 0;
     const displayedSub = preview ?? sub;
     const displayedSubNumber = displayedSub ? section.sub_schedules.indexOf(displayedSub) + 1 : void 0;
     const displayedSubLabel = displayedSub ? this.subLabel(displayedSub, displayedSubNumber - 1) : "";
-    const viewStatus = !editing ? away ? "Away" : !enabled ? "Disabled" : !sub ? "No Schedule" : void 0 : void 0;
+    const viewStatus = !editing ? away ? "away" : !enabled ? "disabled" : !sub ? "noSchedule" : void 0 : void 0;
     return b2`<section class=${`${editing ? "editing " : !enabled ? "disabled-schedule " : ""}${this.popup?.kind === "preview-subs" && this.popup.sectionId === section.id ? "preview-open " : ""}${section.category ? "has-category" : ""}`} aria-label=${section.name} ?inert=${editing && this.busy}>
-      ${editing && !draft?.deleted ? b2`<div class="editor-order-controls" role="group" aria-label="Schedule order"><button aria-label="Move schedule up" title="Move up within this category" ?disabled=${(draft?.display_position ?? 0) <= 0} @click=${() => this.moveSchedule(-1)}>↑</button><button aria-label="Move schedule down" title="Move down within this category" ?disabled=${(draft?.display_position ?? 0) >= this.orderPeers().length} @click=${() => this.moveSchedule(1)}>↓</button></div>` : A}
-      ${section.category ? b2`<span class="category-watermark" aria-label=${`Category: ${section.category}`}>${section.category}</span>` : A}
+      ${editing && !draft?.deleted ? b2`<div class="editor-order-controls" role="group" aria-label=${this.t("order")}><button aria-label=${this.t("up")} title=${this.t("upHint")} ?disabled=${(draft?.display_position ?? 0) <= 0} @click=${() => this.moveSchedule(-1)}>↑</button><button aria-label=${this.t("down")} title=${this.t("downHint")} ?disabled=${(draft?.display_position ?? 0) >= this.orderPeers().length} @click=${() => this.moveSchedule(1)}>↓</button></div>` : A}
+      ${section.category ? b2`<span class="category-watermark" aria-label=${t5("categoryName", { name: section.category })}>${section.category}</span>` : A}
       <div class="schedule-panel">
       <div class="section-meta">
         <button class="name" ?disabled=${!editing} @click=${() => {
-      const name = prompt("Rename section", section.name);
+      const name = prompt(this.t("rename"), section.name);
       if (name !== null) {
         section.name = name;
         this.changed();
       }
     }}>${section.name}</button>
-        ${!editing ? b2`<div class="tools">${section.activate_now !== void 0 ? b2`<button class=${`activate-now ${countdown ? "running" : "disable"}`} ?disabled=${!canActivate || this.busy || !enabled || away} aria-pressed=${!!countdown} aria-label=${`Activate Now: ${section.name}`} aria-description=${countdown ? `${countdown} remaining.${canActivate ? " Press to end manual activation." : ""}` : A} title=${!canActivate ? "You do not have permission to control this schedule" : !enabled ? "Enable this schedule first" : away ? "This schedule is suspended by Away" : countdown ? `${countdown} remaining \xB7 End manual activation` : activationLabel} @click=${() => this.toggleActivation(section)}>${countdown ? b2`<span>${countdown}</span>` : b2`<ha-icon icon="mdi:lightning-bolt" aria-hidden="true"></ha-icon>`}</button>` : A}<button class=${enabled ? "disable" : "enable"} ?disabled=${!this.saved.editable || this.busy} aria-label=${`${enabled ? "Disable" : "Enable"} ${section.name}`} title=${enabled ? "Suspend this schedule; climate entities receive setback" : "Resume this schedule; apply active start values"} @click=${() => this.toggleSection(section)}>${enabled ? "Disable" : "Enable"}</button><button class="burger" ?disabled=${!this.saved.editable || this.busy} aria-label=${`Edit ${section.name}`} @click=${() => this.edit(section)}><ha-icon icon="mdi:cog" aria-hidden="true"></ha-icon></button></div>` : A}
+        ${!editing ? b2`<div class="tools">${section.activate_now !== void 0 ? b2`<button class=${`activate-now ${countdown ? "running" : "disable"}`} ?disabled=${!canActivate || this.busy || !enabled || away} aria-pressed=${!!countdown} aria-label=${t5("activateName", { name: section.name })} aria-description=${countdown ? t5("remaining", { time: countdown }) + (canActivate ? " " + t5("endManual") : "") : A} title=${!canActivate ? this.t("denied") : !enabled ? this.t("enableFirst") : away ? this.t("suspended") : countdown ? t5("endHint", { time: countdown }) : activationLabel} @click=${() => this.toggleActivation(section)}>${countdown ? b2`<span>${countdown}</span>` : b2`<ha-icon icon="mdi:lightning-bolt" aria-hidden="true"></ha-icon>`}</button>` : A}<button class=${enabled ? "disable" : "enable"} ?disabled=${!this.saved.editable || this.busy} aria-label=${t5(enabled ? "disableName" : "enableName", { name: section.name })} title=${enabled ? this.t("disableHint") : this.t("enableHint")} @click=${() => this.toggleSection(section)}>${enabled ? this.t("disable") : this.t("enable")}</button>
+          <button class="burger" ?disabled=${!this.saved.editable || this.busy} aria-label=${t5("edit", { name: section.name })}
+            title=${t5("edit", { name: section.name })} @click=${() => this.edit(section)}><ha-icon icon="mdi:pencil" aria-hidden="true"></ha-icon></button></div>` : A}
       </div>
-      ${section.entities.length > 6 ? b2`<div class="entity-scroll-controls"><span>${section.entities.length} entities</span><button aria-label=${`Scroll ${section.name} entities up`} @click=${(e5) => this.scrollEntities(e5, -1)}>↑</button><button aria-label=${`Scroll ${section.name} entities down`} @click=${(e5) => this.scrollEntities(e5, 1)}>↓</button></div>` : A}
-      <div class=${`entity-list ${section.entities.length > 6 ? "overflowing" : ""}`} role="region" aria-label=${`${section.name} entities`} tabindex=${section.entities.length > 6 ? "0" : "-1"}><div class="entities">${section.entities.map((member) => {
+      ${section.entities.length > 6 ? b2`<div class="entity-scroll-controls"><span>${this.i18n.count("entities", section.entities.length)}</span><button aria-label=${t5("scrollUp", { name: section.name })} @click=${(e5) => this.scrollEntities(e5, -1)}>↑</button><button aria-label=${t5("scrollDown", { name: section.name })} @click=${(e5) => this.scrollEntities(e5, 1)}>↓</button></div>` : A}
+      <div class=${`entity-list ${section.entities.length > 6 ? "overflowing" : ""}`} role="region" aria-label=${t5("entities", { name: section.name })} tabindex=${section.entities.length > 6 ? "0" : "-1"}><div class="entities">${section.entities.map((member) => {
       const setting = settings[member.entity_key];
       const cap = this.caps.find((c5) => c5.entity_id === setting.entity_id);
       const liveState = this.hass.states[setting.entity_id];
       const available = !!liveState && (liveState.state === void 0 ? !!cap?.available : !["unknown", "unavailable"].includes(liveState.state));
-      const temp = (value, target) => b2`<button class=${target ? "target" : "setback"} ?disabled=${!editing} aria-label=${`${target ? "Target" : member.setback_shared ? "Shared setback" : "Setback"} for ${cap?.name ?? setting.entity_id}`} @click=${() => this.temperature(member.entity_key, target)}>${value.value}<small>${value.unit}</small></button>`;
-      const state = (value, start) => b2`<button class=${start ? "target" : "setback"} ?disabled=${!editing} aria-label=${`${start ? "Start" : "Stop"} state for ${cap?.name ?? setting.entity_id}`} @click=${() => this.editState(member.entity_key, start)}>${value === "on" || value === "off" ? value.toUpperCase() : value}${start ? member.start_unit ? b2`<small>${member.start_unit}</small>` : A : member.end_unit ? b2`<small>${member.end_unit}</small>` : A}</button>`;
+      const temp = (value, target) => b2`<button class=${target ? "target" : "setback"} ?disabled=${!editing} aria-label=${t5("forEntity", { label: t5(target ? "target" : member.setback_shared ? "shared" : "setback"), name: cap?.name ?? setting.entity_id })} @click=${() => this.temperature(member.entity_key, target)}>${this.i18n.number(value.value)}<small>${value.unit}</small></button>`;
+      const state = (value, start) => b2`<button class=${start ? "target" : "setback"} ?disabled=${!editing} aria-label=${t5("forEntity", { label: t5(start ? "startState" : "stopState"), name: cap?.name ?? setting.entity_id })} @click=${() => this.editState(member.entity_key, start)}>${this.i18n.state(value, setting.entity_id, this.saved.timezone)}${start ? member.start_unit ? b2`<small>${member.start_unit}</small>` : A : member.end_unit ? b2`<small>${member.end_unit}</small>` : A}</button>`;
       const climate = setting.entity_id.startsWith("climate.");
-      return b2`<div class="entity">${climate ? temp(member.target, true) : state(member.start_state, true)}<span title=${setting.entity_id}>${liveState?.attributes.friendly_name ?? cap?.name ?? setting.entity_id}${!available ? b2`<small>Unavailable · cached settings</small>` : A}</span>${climate ? temp(setbackFor(member, setting), false) : state(member.end_state, false)}${editing ? b2`<button class="trash-button entity-trash" aria-label=${`Remove ${setting.entity_id}`} title="Remove entity from section" @click=${async () => {
-        if (await this.ask("Remove this entity on Save?")) {
+      return b2`<div class="entity">${climate ? temp(member.target, true) : state(member.start_state, true)}<span title=${setting.entity_id}>${liveState?.attributes.friendly_name ?? cap?.name ?? setting.entity_id}${!available ? b2`<small>${t5("cached")}</small>` : A}</span>${climate ? temp(setbackFor(member, setting), false) : state(member.end_state, false)}${editing ? b2`<button class="trash-button entity-trash" aria-label=${t5("remove", { name: setting.entity_id })} title=${t5("removeEntity")} @click=${async () => {
+        if (await this.ask(() => this.t("confirmEntity"))) {
           section.entities = section.entities.filter((m3) => m3.entity_key !== member.entity_key);
           this.changed();
         }
       }}>${this.trashIcon()}</button>` : A}</div>`;
     })}</div></div>
-      ${editing ? b2`<div class="edit-footer"><div class="edit-actions"><button class="add" @click=${this.addEntity}>＋ Entity</button><button class=${section.away_enabled !== false ? "selected" : "disable"} aria-label="Schedule Away participation" aria-pressed=${section.away_enabled !== false} @click=${() => {
+      ${editing ? b2`<div class="edit-footer"><div class="edit-actions">
+        <button class="add" title=${t5("addEntity")} @click=${this.addEntity}>＋ ${t5("entity")}</button>
+        <button class=${section.away_enabled !== false ? "selected" : "disable"} title=${t5(section.away_enabled !== false ? "included" : "excluded")}
+          aria-label=${t5("awayParticipation")} aria-pressed=${section.away_enabled !== false}
+          @click=${() => {
       section.away_enabled = section.away_enabled === false;
       this.changed();
-    }}>Away ${section.away_enabled !== false ? "included" : "excluded"}</button><button class=${section.activate_now !== void 0 ? "selected" : "disable"} aria-pressed=${section.activate_now !== void 0} @click=${() => {
+    }}>${t5(section.away_enabled !== false ? "includedShort" : "excludedShort")}</button>
+        <div class="activation-actions">
+          <button class=${section.activate_now !== void 0 ? "selected" : "disable"} title=${activationLabel} aria-label=${activationLabel}
+            aria-pressed=${section.activate_now !== void 0}
+            @click=${() => {
       this.error = "";
       this.popup = { kind: "activation-config", choice: String(section.activate_now ?? "prompt") };
-    }}>${activationLabel}</button></div><div class="edit-bottom"><button class="category-button" aria-label="Assign category" @click=${() => {
+    }}>${t5("manualShort")}${duration}</button>
+          ${this.settingsButton(section)}
+        </div>
+      </div><div class="edit-bottom"><button class="category-button" aria-label=${this.t("assign")} @click=${() => {
       this.popup = { kind: "category", choice: section.category ? `category:${section.category}` : "none", name: "" };
-    }}>Category${section.category ? `: ${section.category}` : ""}</button><div class="tools"><button class="trash-button section-trash" aria-label="Delete section" title="Delete schedule section" @click=${async () => {
-      if (await this.ask("Delete this whole section on Save?")) {
+    }}>${section.category ? t5("categoryName", { name: section.category }) : t5("category")}</button><div class="tools"><button class="trash-button section-trash" aria-label=${this.t("removeSchedule")} title=${this.t("deleteSchedule")} @click=${async () => {
+      if (await this.ask(() => this.t("confirmSchedule"))) {
         this.draft.deleted = true;
         this.changed();
       }
-    }}>${this.trashIcon()}</button><button ?disabled=${this.busy} @click=${() => this.discard()}>Cancel</button><button class="save" ?disabled=${this.busy || !!draftError(draft, this.caps)} @click=${this.save}>Save</button></div></div></div>` : A}
+    }}>${this.trashIcon()}</button><button ?disabled=${this.busy} @click=${() => this.discard()}>${this.t("cancel")}</button><button class="save" ?disabled=${this.busy || !!draftError(draft, this.caps)} @click=${this.save}>${this.t("save")}</button></div></div></div>` : A}
       </div>
       <div class="timeline-region" data-preview-scope=${section.id}>
-        ${!editing ? b2`<div class="view-days" role="list" aria-label="Schedule days">${days.map((label, day) => {
+        ${!editing ? b2`<div class="view-days" role="list" aria-label=${this.t("scheduleDays")}>${days.map((label, day) => {
       const owner = section.sub_schedules.find((schedule) => schedule.days.includes(day));
-      if (!owner) return b2`<span class="view-day unscheduled" role="listitem" aria-label=${`${label}: No schedule`}>${label}</span>`;
-      if (owner === sub) return b2`<span role="listitem"><button class=${`view-day active ${bandDisabled(owner) ? "disabled-day" : ""}`} aria-label=${`Show current ${label} sub-schedule${bandDisabled(owner) ? ", disabled" : ""}`} @click=${() => this.previewDay(section, day)}>${label}</button></span>`;
+      if (!owner) return b2`<span class="view-day unscheduled" role="listitem" aria-label=${t5("noDay", { day: label })}>${label}</span>`;
+      if (owner === sub) return b2`<span role="listitem"><button class=${`view-day active ${bandDisabled(owner) ? "disabled-day" : ""}`} aria-label=${t5("currentDay", { day: label }) + (bandDisabled(owner) ? t5("disabledSuffix") : "")} @click=${() => this.previewDay(section, day)}>${label}</button></span>`;
       const previewed = owner === preview;
-      return b2`<span role="listitem"><button class=${`view-day inactive ${previewed ? "previewed" : ""} ${bandDisabled(owner) ? "disabled-day" : ""}`} aria-label=${`Preview ${label} sub-schedule${bandDisabled(owner) ? ", disabled" : ""}`} aria-pressed=${previewed} @click=${() => this.previewDay(section, day)}>${label}</button></span>`;
-    })}<span class="preview-selection" role="listitem" data-preview-chooser=${section.id}><span class="preview-size" aria-hidden="true">${section.sub_schedules.map((schedule, index) => b2`<span>${this.subLabel(schedule, index)}</span>`)}</span>${displayedSubNumber ? b2`<button class=${`view-sub-number ${preview ? "preview" : "current"} ${this.subName(displayedSub) ? "named" : ""}`} aria-label=${`Choose preview sub-schedule; ${preview ? "preview" : "current"} ${displayedSubLabel}`} aria-expanded=${this.popup?.kind === "preview-subs" && this.popup.sectionId === section.id} title="Choose a sub-schedule to preview" @click=${() => this.openPreviewChooser(section)}>${displayedSubLabel}</button>` : A}${this.popup?.kind === "preview-subs" && this.popup.sectionId === section.id ? this.previewChoices(section, displayedSub) : A}</span></div>` : A}
-        ${!editing && !viewStatus && displayedSub?.disabled_until && bandDisabled(displayedSub) ? b2`<p class="sub-disabled-until">Disabled until ${awayUntilLabel(displayedSub.disabled_until, this.saved.timezone)}</p>` : A}
-        ${draft?.deleted ? b2`<p class="empty">Section pending deletion. Save commits; Cancel restores.</p>` : b2`
+      return b2`<span role="listitem"><button class=${`view-day inactive ${previewed ? "previewed" : ""} ${bandDisabled(owner) ? "disabled-day" : ""}`} aria-label=${t5("previewDay", { day: label }) + (bandDisabled(owner) ? t5("disabledSuffix") : "")} aria-pressed=${previewed} @click=${() => this.previewDay(section, day)}>${label}</button></span>`;
+    })}<span class="preview-selection" role="listitem" data-preview-chooser=${section.id}><span class="preview-size" aria-hidden="true">${section.sub_schedules.map((schedule, index) => b2`<span>${this.subLabel(schedule, index)}</span>`)}</span>${displayedSubNumber ? b2`<button class=${`view-sub-number ${preview ? "preview" : "current"} ${this.subName(displayedSub) ? "named" : ""}`} aria-label=${t5(preview ? "chooseOther" : "chooseCurrent", { name: displayedSubLabel })} aria-expanded=${this.popup?.kind === "preview-subs" && this.popup.sectionId === section.id} title=${t5("choosePreview")} @click=${() => this.openPreviewChooser(section)}>${displayedSubLabel}</button>` : A}${this.popup?.kind === "preview-subs" && this.popup.sectionId === section.id ? this.previewChoices(section, displayedSub) : A}</span></div>` : A}
+        ${!editing && !viewStatus && displayedSub?.disabled_until && bandDisabled(displayedSub) ? b2`<p class="sub-disabled-until">${t5("disabledUntil", { date: awayUntilLabel(displayedSub.disabled_until, this.saved.timezone, this.i18n.locale) })}</p>` : A}
+        ${draft?.deleted ? b2`<p class="empty">${this.t("deleting")}</p>` : b2`
           ${editing ? b2`<div class="days">${days.map((day, d3) => {
       const owner = section.sub_schedules.findIndex((s5) => s5.days.includes(d3));
       const blocked = owner !== -1 && owner !== selected, locked = sub.bands.some((b3) => b3.one_off_run);
-      return b2`<button class=${sub.days.includes(d3) ? `selected ${bandDisabled(sub) ? "disabled-day" : ""}` : ""} ?disabled=${blocked || locked} title=${locked ? "Selected one-off weekdays are read-only" : blocked ? `Assigned to sub-schedule ${owner + 1}` : day} aria-pressed=${sub.days.includes(d3)} @click=${() => {
+      return b2`<button class=${sub.days.includes(d3) ? `selected ${bandDisabled(sub) ? "disabled-day" : ""}` : ""} ?disabled=${blocked || locked} title=${locked ? this.t("readOnly") : blocked ? t5("assigned", { n: owner + 1 }) : day} aria-pressed=${sub.days.includes(d3)} @click=${() => {
         sub.days = sub.days.includes(d3) ? sub.days.filter((v3) => v3 !== d3) : [...sub.days, d3];
         this.changed();
       }}>${day}</button>`;
     })}
-            <select class="sub-selector" aria-label="Choose sub-schedule" .value=${String(selected)} @change=${(e5) => {
+            <select class="sub-selector" aria-label=${this.t("chooseSub")} .value=${String(selected)} @change=${(e5) => {
       this.draft.selected = Number(e5.target.value);
       this.changed();
-    }}>${section.sub_schedules.map((schedule, index) => b2`<option value=${String(index)} ?selected=${index === selected} title=${schedule.days.map((day) => days[day]).join(", ") || "No days yet"}>${this.subLabel(schedule, index)}</option>`)}</select>
-            ${section.sub_schedules.length < 7 && !allDaysAssigned ? b2`<button class="add" aria-label="Add sub-schedule" title="Add sub-schedule" @click=${() => {
+    }}>${section.sub_schedules.map((schedule, index) => b2`<option value=${String(index)} ?selected=${index === selected} title=${schedule.days.map((day) => days[day]).join(", ") || this.t("noDays")}>${this.subLabel(schedule, index)}</option>`)}</select>
+            ${section.sub_schedules.length < 7 && !allDaysAssigned ? b2`<button class="add" aria-label=${this.t("addSub")} title=${this.t("addSub")} @click=${() => {
       section.sub_schedules.push(newSub());
       this.draft.selected = section.sub_schedules.length - 1;
       this.changed();
     }}>＋</button>` : A}
-            <button class=${subDisabled ? "enable" : "disable"} aria-label=${`${subDisabled ? "Enable" : "Disable"} sub-schedule`} @click=${() => {
+            <button class=${subDisabled ? "enable" : "disable"} aria-label=${t5(subDisabled ? "enableSub" : "disableSub")} @click=${() => {
       if (subDisabled) {
         delete sub.enabled;
         delete sub.disabled_until;
@@ -1999,23 +2895,23 @@ var SchedulingManagerCard = class extends i4 {
       } else {
         this.popup = { kind: "sub-disable", sub, disabled: false, disableMode: sub.disabled_until ? "until" : "permanent", until: sub.disabled_until };
       }
-    }}>${subDisabled ? "Enable" : "Disable"}</button>
-            ${section.sub_schedules.length > 1 ? b2`<button class="remove" aria-label="Delete sub-schedule" title="Delete sub-schedule" @click=${async () => {
-      if (await this.ask("Delete this sub-schedule on Save?")) {
+    }}>${subDisabled ? this.t("enable") : this.t("disable")}</button>
+            ${section.sub_schedules.length > 1 ? b2`<button class="remove" aria-label=${this.t("deleteSub")} title=${this.t("deleteSub")} @click=${async () => {
+      if (await this.ask(() => this.t("confirmSub"))) {
         section.sub_schedules.splice(selected, 1);
         this.draft.selected = 0;
         this.changed();
       }
     }}>${this.trashIcon()}</button>` : A}
-          </div><label class="sub-name">Sub-schedule name (optional)<input aria-label="Sub-schedule name" placeholder=${`Sub-schedule ${selected + 1}`} .value=${l3(typeof sub.name === "string" ? sub.name : "")} @input=${(e5) => {
+          </div><label class="sub-name">${this.t("subOptional")}<input aria-label=${this.t("subName")} placeholder=${t5("subNumber", { n: selected + 1 })} .value=${l3(typeof sub.name === "string" ? sub.name : "")} @input=${(e5) => {
       sub.name = e5.target.value;
       this.changed();
-    }}></label>${away ? b2`<p>Away active — normal transitions are suspended.</p>` : !enabled ? b2`<p>Schedule disabled.</p>` : A}` : A}
-          ${viewStatus ? b2`<p class=${`empty ${viewStatus === "Disabled" ? "disabled-empty " : ""}${preview ? "peek-status" : ""}`}>${viewStatus === "Disabled" ? b2`<span class="disabled-placeholder" aria-hidden="true">Disabled</span><span class="disabled-label">Disabled</span>` : viewStatus}</p>` : A}
-          ${viewStatus && !preview ? A : b2`<div class=${`peek-timeline ${viewStatus ? "status-preview" : ""}`}><hsm-timeline .sub=${viewStatus ? this.emptyTimeline : sub} .solarMinutes=${this.solarFor(editing ? sub : void 0)} .previewSolarMinutes=${this.saved?.solar_times?.[solarDate(this.saved.timezone, this.peek?.day)]} .previewSub=${preview} .previewDay=${preview ? days[this.peek.day] : ""} .edit=${editing} .minute=${this.clock.minute} .showCurrentTime=${false} @scroll=${this.syncTimelineScroll} @timeline-layout=${this.queueTimeLayout} @band-change=${() => this.changed()} @band-add=${(e5) => this.addBand(e5.detail)} @band-delete=${(e5) => this.removeBand(e5.detail)} @band-edit=${(e5) => this.editBand(e5.detail)}></hsm-timeline></div>`}
+    }}></label>${away ? b2`<p>${this.t("awayPaused")}</p>` : !enabled ? b2`<p>${this.t("scheduleDisabled")}</p>` : A}` : A}
+          ${viewStatus ? b2`<p class=${`empty ${viewStatus === "disabled" ? "disabled-empty " : ""}${preview ? "peek-status" : ""}`}>${viewStatus === "disabled" ? b2`<span class="disabled-placeholder" aria-hidden="true">${this.t("disabled")}</span><span class="disabled-label">${this.t("disabled")}</span>` : t5(viewStatus)}</p>` : A}
+          ${viewStatus && !preview ? A : b2`<div class=${`peek-timeline ${viewStatus ? "status-preview" : ""}`}><hsm-timeline .t=${t5} .sub=${viewStatus ? this.emptyTimeline : sub} .solarMinutes=${this.solarFor(editing ? sub : void 0)} .previewSolarMinutes=${this.saved?.solar_times?.[solarDate(this.saved.timezone, this.peek?.day)]} .previewSub=${preview} .previewDay=${preview ? days[this.peek.day] : ""} .edit=${editing} .minute=${this.clock.minute} .showCurrentTime=${false} @scroll=${this.syncTimelineScroll} @timeline-layout=${this.queueTimeLayout} @band-change=${() => this.changed()} @band-add=${(e5) => this.addBand(e5.detail)} @band-delete=${(e5) => this.removeBand(e5.detail)} @band-edit=${(e5) => this.editBand(e5.detail)}></hsm-timeline></div>`}
           ${editing ? b2`<button class="add-band" ?disabled=${sub.bands.length >= 10} @click=${() => {
-      this.popup = { kind: "band", start: "12:00", end: "13:00", reason: "" };
-    }}>＋ Add time band</button>` : A}
+      this.popup = { kind: "band", start: "12:00", end: "13:00" };
+    }}>＋ ${t5("addBand")}</button>` : A}
         `}
       </div>
     </section>`;
@@ -2046,12 +2942,12 @@ var SchedulingManagerCard = class extends i4 {
     const list = event.currentTarget.closest(".schedule-panel")?.querySelector(".entity-list");
     list?.scrollBy({ top: direction * list.clientHeight, behavior: "smooth" });
   }
-  toggleCategory(group) {
+  toggleCategory(group2) {
     const next = new Set(this.collapsedCategories);
-    if (next.has(group.key)) next.delete(group.key);
+    if (next.has(group2.key)) next.delete(group2.key);
     else {
-      next.add(group.key);
-      if (group.sections.some((section) => section.id === this.peek?.sectionId)) {
+      next.add(group2.key);
+      if (group2.sections.some((section) => section.id === this.peek?.sectionId)) {
         this.hidePeek();
         if (this.popup?.kind === "preview-subs") this.popup = void 0;
       }
@@ -2061,19 +2957,20 @@ var SchedulingManagerCard = class extends i4 {
   setAllCategories(groups, collapsed) {
     this.hidePeek();
     if (this.popup?.kind === "preview-subs") this.popup = void 0;
-    this.collapsedCategories = collapsed ? /* @__PURE__ */ new Set([...this.collapsedCategories, ...groups.map((group) => group.key), ...this.saved?.model.schedules.map(categoryKey) ?? []]) : /* @__PURE__ */ new Set();
+    this.collapsedCategories = collapsed ? /* @__PURE__ */ new Set([...this.collapsedCategories, ...groups.map((group2) => group2.key), ...this.saved?.model.schedules.map(categoryKey) ?? []]) : /* @__PURE__ */ new Set();
   }
-  categoryView(group) {
-    const collapsed = this.collapsedCategories.has(group.key), id = `group-${encodeURIComponent(group.key)}`;
-    return b2`<div class="category-group" data-category=${group.key}><button class=${`category-heading ${group.active ? "running" : ""}`} aria-label=${`${collapsed ? "Expand" : "Collapse"} ${group.name} category`} aria-expanded=${!collapsed} aria-controls=${id} @click=${() => this.toggleCategory(group)}><span class="category-activity">${group.active ? `${group.active} active schedule${group.active === 1 ? "" : "s"}` : A}</span><span class="category-title">${group.name}</span><span class="category-arrow" aria-hidden="true"><svg class=${collapsed ? "" : "expanded"} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span></button><div id=${id} class="category-content" role="region" aria-label=${`${group.name} schedules`} ?hidden=${collapsed}>${collapsed ? A : c4(group.sections, (section) => section.id, (section) => this.section(section, this.draft?.section.id === section.id))}</div></div>`;
+  categoryView(group2) {
+    const collapsed = this.collapsedCategories.has(group2.key), id = `group-${encodeURIComponent(group2.key)}`;
+    return b2`<div class="category-group" data-category=${group2.key}><button class=${`category-heading ${group2.active ? "running" : ""}`} aria-label=${this.t(collapsed ? "expand" : "collapse", { name: group2.name })} aria-expanded=${!collapsed} aria-controls=${id} @click=${() => this.toggleCategory(group2)}><span class="category-activity">${group2.active ? this.i18n.count("active", group2.active) : A}</span><span class="category-title">${group2.name}</span><span class="category-arrow" aria-hidden="true"><svg class=${collapsed ? "" : "expanded"} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span></button><div id=${id} class="category-content" role="region" aria-label=${this.t("schedules", { name: group2.name })} ?hidden=${collapsed}>${collapsed ? A : c4(group2.sections, (section) => section.id, (section) => this.section(section, this.draft?.section.id === section.id))}</div></div>`;
   }
   previewChoices(section, displayed) {
+    const { days } = this.i18n;
     const current = section.sub_schedules.find((sub) => sub.days.includes(this.clock.day));
     const options = section.sub_schedules.filter((sub) => sub !== displayed);
-    return b2`<div class="preview-options" role="group" aria-label="Preview sub-schedule">${options.map((sub) => b2`<button type="button" class=${sub === current ? "selected" : ""} @click=${() => {
+    return b2`<div class="preview-options" role="group" aria-label=${this.t("preview")}>${options.map((sub) => b2`<button type="button" class=${sub === current ? "selected" : ""} @click=${() => {
       this.popup = void 0;
       this.previewDay(section, sub.days[0]);
-    }}>${this.subLabel(sub, section.sub_schedules.indexOf(sub))}<small>${sub === current ? "Current \xB7 " : ""}${sub.days.map((day) => days[day]).join(", ")}</small></button>`)}${!options.length ? b2`<span>No other sub-schedules.</span>` : A}</div>`;
+    }}>${this.subLabel(sub, section.sub_schedules.indexOf(sub))}<small>${sub === current ? this.t("current") + " \xB7 " : ""}${sub.days.map((day) => days[day]).join(", ")}</small></button>`)}${!options.length ? b2`<span>${this.t("noMore")}</span>` : A}</div>`;
   }
   placePreviewOptions() {
     const menu = this.shadowRoot?.querySelector(".preview-options");
@@ -2092,10 +2989,73 @@ var SchedulingManagerCard = class extends i4 {
     menu.style.maxHeight = `${height}px`;
     menu.style.top = up ? `${-height - 4}px` : `${anchor.height + 4}px`;
   }
+  entityFilters(p4, pool) {
+    const { t: t5, language, locale } = this.i18n;
+    const { domains, areas } = filterChoices(pool, this.hass);
+    const { domain, areaId } = p4.filters;
+    const names = domains.map((id) => ({ id, name: typeName(id, language) }));
+    const rooms = areas.map((a3) => ({ id: a3.area_id, name: a3.name }));
+    const select = (field, label, all, items) => {
+      const value = p4.filters[field];
+      return b2`<label><span>${label}</span><select class=${field} aria-label=${label} ?disabled=${!items.length && !value}
+        @change=${(e5) => this.changeFilters(p4, { ...p4.filters, [field]: e5.target.value })}>
+        <option value="" ?selected=${!value}>${all}</option>
+        ${value && !items.some((item) => item.id === value) ? b2`<option disabled selected value=${value}>${t5("unavailable")}</option>` : A}
+        ${items.sort((a3, b3) => a3.name.localeCompare(b3.name, locale)).map((item) => b2`<option value=${item.id} ?selected=${value === item.id}>${item.name}</option>`)}
+      </select></label>`;
+    };
+    const allowed = new Set(rooms.map((a3) => a3.id));
+    return b2`<div class="entity-filters" role="group" aria-labelledby="filter-by">
+      <strong id="filter-by">${t5("filterBy")}</strong>
+      ${p4.nativeArea && rooms.length && (!areaId || allowed.has(areaId)) ? b2`
+        <div class="area-field"><span>${t5("area")}</span>
+        <ha-area-picker aria-label=${t5("area")} .label=${areaId ? "" : t5("allAreaChoices")} .value=${l3(areaId || void 0)}
+          .noAdd=${true} no-add .excludeAreas=${Object.keys(this.hass.areas ?? {}).filter((id) => !allowed.has(id))}
+          @value-changed=${(e5) => {
+      e5.stopPropagation();
+      const id = e5.detail.value ?? "";
+      if (!id || allowed.has(id)) this.changeFilters(p4, { domain, areaId: id });
+      else this.requestUpdate();
+    }}></ha-area-picker></div>` : select("areaId", t5("area"), t5("allAreaChoices"), rooms)}
+      ${select("domain", t5("entityType"), t5("allTypeChoices"), names)}
+    </div>`;
+  }
+  entityPicker(p4, choices) {
+    const { t: t5 } = this.i18n;
+    const available = choices.filter((c5) => selectable(c5, this.hass));
+    const empty = b2`<p role="status">${t5(p4.filters.domain || p4.filters.areaId ? "noEntityMatches" : "noEntities")}</p>`;
+    const clear = p4.selected ? b2`<button type="button" @click=${() => this.chooseEntity(p4, void 0)}>${t5("clearEntity")}</button>` : A;
+    if (p4.native) {
+      if (!available.length) return b2`${empty}${p4.selected ?? A}${clear}`;
+      return b2`<ha-entity-picker aria-label=${t5("entity")} .value=${l3(p4.selected)} ?data-empty=${!p4.selected}
+        .includeEntities=${available.map((c5) => c5.entity_id)} .allowCustomEntity=${false}
+        .disabled=${this.busy || !this.saved?.editable} show-entity-id
+        @value-changed=${(event) => {
+        event.stopPropagation();
+        this.chooseEntity(p4, event.detail.value);
+      }}></ha-entity-picker>`;
+    }
+    const query = p4.query.trim().toLowerCase();
+    const matches = choices.filter((c5) => (c5.name + " " + c5.entity_id).toLowerCase().includes(query));
+    return b2`<label class="entity-search"><input aria-label=${t5("searchEntities")} placeholder=${t5("searchEntities")} .value=${p4.query}
+        @input=${(e5) => {
+      p4.query = e5.target.value;
+      this.requestUpdate();
+    }}></label>
+      <div class="choices">${matches.map((c5) => b2`<button type="button" class=${p4.selected === c5.entity_id ? "selected" : ""}
+        aria-pressed=${p4.selected === c5.entity_id} ?disabled=${!selectable(c5, this.hass)}
+        @click=${() => this.chooseEntity(p4, c5.entity_id)}>${c5.name}<small>${c5.entity_id}${!selectable(c5, this.hass) ? " \xB7 " + t5("unavailable") : ""}</small></button>`)}</div>
+      ${!available.length ? empty : A}${clear}`;
+  }
   popupView() {
+    const { t: t5, days } = this.i18n;
     const p4 = this.popup;
     if (!p4 || p4.kind === "preview-subs") return A;
-    const cap = p4.kind === "temperature" || p4.kind === "state" ? this.cap(p4.key) : p4.kind === "entities" ? this.caps.find((c5) => c5.entity_id === p4.selected) : void 0;
+    const pool = p4.kind === "entities" ? entityChoices(this.caps, this.draft) : [];
+    const choices = p4.kind === "entities" ? pool.filter((c5) => matchesEntity(c5, this.hass, p4.filters)) : [];
+    const cap = p4.kind === "temperature" || p4.kind === "state" ? this.cap(p4.key) : p4.kind === "entities" ? choices.find((c5) => c5.entity_id === p4.selected) : void 0;
+    const focusHeading = p4.kind === "entities" && (p4.native || p4.loading);
+    const cannotApply = p4.kind === "entities" && (!this.saved?.editable || !selectable(cap, this.hass));
     const numeric = (label, key, value, disabled = false) => b2`<label>${label} ${cap?.unit ?? ""}<input aria-label=${label} type="number" required min=${cap?.min ?? ""} max=${cap?.max ?? ""} step=${cap?.step ?? "any"} .value=${l3(String(value ?? ""))} ?disabled=${disabled} @input=${(e5) => {
       p4[key] = Number(e5.target.value);
     }}></label>`;
@@ -2111,7 +3071,7 @@ var SchedulingManagerCard = class extends i4 {
         }
       }
       if (["text", "date", "time", "datetime"].includes(cap?.kind ?? "")) return b2`<label>${label}<input aria-label=${label} type=${cap?.kind === "datetime" ? "datetime-local" : cap?.kind ?? "text"} step="1" ?required=${cap?.kind !== "text" || (cap.min_length ?? 0) > 0} minlength=${cap?.min_length ?? 0} maxlength=${cap?.max_length ?? 255} pattern=${cap?.pattern ?? ".*"} .value=${displayed} @input=${(e5) => set(e5.target.value)}></label>`;
-      return b2`<label>${label}<select aria-label=${label} required .value=${String(value ?? "")} @change=${(e5) => set(e5.target.value)}><option value="" disabled ?selected=${value === void 0}>Choose a state</option>${(cap?.options ?? []).map((option) => b2`<option value=${option} ?selected=${option === value}>${option === "on" || option === "off" ? option.toUpperCase() : option || "(Empty)"}</option>`)}</select></label>`;
+      return b2`<label>${label}<select aria-label=${label} required .value=${String(value ?? "")} @change=${(e5) => set(e5.target.value)}><option value="" disabled ?selected=${value === void 0}>${this.t("choose")}</option>${(cap?.options ?? []).map((option) => b2`<option value=${option} ?selected=${option === value}>${option ? this.i18n.state(option, cap.entity_id) : t5("blank")}</option>`)}</select></label>`;
     };
     const previewSub = this.draft?.section.sub_schedules[this.draft.selected];
     const previewDate = solarDate(this.saved?.timezone ?? "UTC", previewSub && !previewSub.days.includes(this.clock.day) ? previewSub.days[0] : void 0);
@@ -2135,143 +3095,170 @@ var SchedulingManagerCard = class extends i4 {
         p4[endpoint] = time(requested);
         this.requestUpdate();
       };
-      return b2`<div class="fixed-time" role="group" aria-label=${`${label} time`}><select aria-label=${`${label} hour`} .value=${l3(pad(hour))} @change=${(e5) => change("hour", e5)}>${Array.from({ length: 24 }, (_2, h4) => b2`<option value=${pad(h4)} ?selected=${h4 === hour}>${pad(h4)}</option>`)}</select><span aria-hidden="true">:</span><select aria-label=${`${label} minute`} .value=${l3(pad(minute))} @change=${(e5) => change("minute", e5)}>${minutes.map((m3) => b2`<option value=${pad(m3)} ?selected=${m3 === minute}>${pad(m3)}</option>`)}</select></div>`;
+      return b2`<div class="fixed-time" role="group" aria-label=${t5("time", { label })}><select aria-label=${t5("hour", { label })} .value=${l3(pad(hour))} @change=${(e5) => change("hour", e5)}>${Array.from({ length: 24 }, (_2, h4) => b2`<option value=${pad(h4)} ?selected=${h4 === hour}>${pad(h4)}</option>`)}</select><span aria-hidden="true">:</span><select aria-label=${t5("minute", { label })} .value=${l3(pad(minute))} @change=${(e5) => change("minute", e5)}>${minutes.map((m3) => b2`<option value=${pad(m3)} ?selected=${m3 === minute}>${pad(m3)}</option>`)}</select></div>`;
     };
-    const activationTitle = p4.kind === "activation-config" ? "Manual Activation" : p4.kind === "activation-start" || p4.kind === "activation-notice" ? "Activate Now" : void 0;
-    return b2`<div class="backdrop"><div class=${`dialog popup-${p4.kind}`} role="dialog" aria-modal="true" aria-label=${activationTitle ?? (p4.kind === "away" ? "Away mode" : "Schedule editor")} @keydown=${(e5) => {
-      if (e5.key === "Escape" && !this.busy) {
-        this.popup = void 0;
-      }
-      if (e5.key === "Tab") {
-        const controls = Array.from(this.shadowRoot.querySelectorAll(".dialog button:not(:disabled),.dialog input:not(:disabled),.dialog select:not(:disabled)")).filter((node) => !(node instanceof HTMLInputElement && node.type === "radio" && !node.checked));
-        const index = controls.indexOf(this.shadowRoot.activeElement);
-        if (e5.shiftKey && index === 0) {
-          controls.at(-1)?.focus();
-          e5.preventDefault();
-        } else if (!e5.shiftKey && index === controls.length - 1) {
-          controls[0]?.focus();
-          e5.preventDefault();
-        }
+    const activationTitle = p4.kind === "global" ? this.t("settings") : p4.kind === "schedule" ? this.t("scheduleSettings") : p4.kind === "band" ? this.t("band") : p4.kind === "activation-config" ? this.t("manual") : p4.kind === "activation-start" || p4.kind === "activation-notice" ? this.t("activateNow") : void 0;
+    return b2`<div class="backdrop"><div class=${`dialog popup-${p4.kind}`} role="dialog" aria-modal="true" aria-label=${activationTitle ?? (p4.kind === "away" ? t5("awayMode") : p4.kind === "entities" ? t5("addEntity") : t5("editor"))} @keydown=${(e5) => {
+      if (e5.defaultPrevented) return;
+      if (e5.target instanceof HTMLElement && e5.target.matches("ha-entity-picker,ha-area-picker") && e5.key === "Tab") return;
+      if (e5.key === "Escape" && !this.busy) this.popup = void 0;
+      if (e5.key !== "Tab") return;
+      const controls = Array.from(e5.currentTarget.querySelectorAll('h3[tabindex="0"],button:not(:disabled),input:not(:disabled),select:not(:disabled)')).filter((node) => !(node instanceof HTMLInputElement && node.type === "radio" && !node.checked));
+      const index = controls.indexOf(this.shadowRoot.activeElement);
+      if (index < 0 || (e5.shiftKey ? index === 0 : index === controls.length - 1)) {
+        controls.at(e5.shiftKey ? -1 : 0)?.focus();
+        e5.preventDefault();
       }
     }}><form @submit=${this.applyPopup}>
-      <h3>${activationTitle ?? (p4.kind === "name" ? "New schedule" : p4.kind === "entities" ? "Add entity" : p4.kind === "temperature" ? "Edit temperature" : p4.kind === "state" ? "Edit state" : p4.kind === "band" ? "Time band" : p4.kind === "category" ? "Schedule category" : p4.kind === "filters" ? "Filter schedules" : p4.kind === "away" ? "Away mode" : "Sub-schedules")}</h3>
-      ${p4.kind === "activation-notice" ? b2`<p>${alreadyActive}</p>` : A}
-      ${p4.kind === "activation-config" || p4.kind === "activation-start" ? b2`<label>${p4.kind === "activation-config" ? "Default duration" : "Activate for"}<select ?disabled=${this.busy} .value=${l3(String(p4.kind === "activation-config" ? p4.choice : p4.minutes))} @change=${(e5) => {
+      <h3 tabindex=${focusHeading ? "0" : p4.kind === "global" ? "-1" : A}>${p4.kind === "entities" ? b2`<ha-icon icon="mdi:plus-circle-outline" aria-hidden="true"></ha-icon>${t5("addEntity")}` : activationTitle ?? (p4.kind === "name" ? t5("newSchedule") : p4.kind === "temperature" ? t5("temperature") : p4.kind === "state" ? t5("state") : p4.kind === "band" ? t5("band") : p4.kind === "category" ? t5("scheduleCategory") : p4.kind === "filters" ? t5("filters") : p4.kind === "away" ? t5("awayMode") : t5("subs"))}</h3>
+      ${p4.kind === "global" ? this.languageField() : A}
+      ${p4.kind === "schedule" || p4.kind === "global" && this.canSetPolicy ? policyFields(p4.kind, p4.settings, () => this.requestUpdate(), t5) : A}
+      ${p4.kind === "activation-notice" ? b2`<p>${t5("alreadyActive")}</p>` : A}
+      ${p4.kind === "activation-config" || p4.kind === "activation-start" ? b2`<label>${p4.kind === "activation-config" ? t5("duration") : t5("activateFor")}<select ?disabled=${this.busy} .value=${l3(String(p4.kind === "activation-config" ? p4.choice : p4.minutes))} @change=${(e5) => {
       const value = e5.target.value;
       if (p4.kind === "activation-config") p4.choice = value;
       else p4.minutes = Number(value);
-    }}>${p4.kind === "activation-config" ? b2`<option value="off">Off</option><option value="prompt">Selectable on activation</option>` : A}${activationDurations.map((minutes) => b2`<option value=${minutes}>${minutes}m</option>`)}</select></label>` : A}
-      ${p4.kind === "away" ? b2`<p class="away-help">Starts now. Choose when normal scheduling resumes.</p><label class=${`away-choice ${p4.mode === "now" ? "chosen" : ""}`}><input type="radio" name="away-duration" aria-label="Away now" .checked=${p4.mode === "now"} @change=${() => {
+    }}>
+        ${p4.kind === "activation-config" ? b2`<option value="off" ?selected=${p4.choice === "off"}>${t5("off")}</option><option value="prompt" ?selected=${p4.choice === "prompt"}>${t5("prompt")}</option>` : A}
+        ${activationDurations.map((minutes) => b2`<option value=${minutes} ?selected=${p4.kind === "activation-config" ? p4.choice === String(minutes) : p4.minutes === minutes}>${t5("minutes", { n: minutes })}</option>`)}
+      </select></label>` : A}
+      ${p4.kind === "away" ? b2`<p class="away-help">${this.t("awayHelp")}</p><label class=${`away-choice ${p4.mode === "now" ? "chosen" : ""}`}><input type="radio" name="away-duration" aria-label=${this.t("awayNow")} .checked=${p4.mode === "now"} @change=${() => {
       p4.mode = "now";
       this.requestUpdate();
-    }}><span><strong>Now</strong><small>Until I turn it off</small></span></label><label class=${`away-choice ${p4.mode === "until" ? "chosen" : ""}`}><input type="radio" name="away-duration" aria-label="Away until" .checked=${p4.mode === "until"} @change=${() => {
+    }}><span><strong>${this.t("now")}</strong><small>${this.t("untilOff")}</small></span></label><label class=${`away-choice ${p4.mode === "until" ? "chosen" : ""}`}><input type="radio" name="away-duration" aria-label=${this.t("awayUntil")} .checked=${p4.mode === "until"} @change=${() => {
       p4.mode = "until";
       this.requestUpdate();
-    }}><span><strong>Until…</strong><small>Return automatically</small></span></label>${p4.mode === "until" ? b2`<label>Return date and time<input aria-label="Away return date and time" required type="datetime-local" step="60" min=${localDateTime(this.saved.timezone, new Date(Date.now() + 6e4))} .value=${l3(p4.until)} @input=${(e5) => {
+    }}><span><strong>${this.t("until")}</strong><small>${this.t("autoReturn")}</small></span></label>${p4.mode === "until" ? b2`<label>${this.t("returnTime")}<input aria-label=${this.t("awayReturn")} required type="datetime-local" step="60" min=${localDateTime(this.saved.timezone, new Date(Date.now() + 6e4))} .value=${l3(p4.until)} @input=${(e5) => {
       p4.until = e5.target.value;
-    }}></label><p class="away-timezone">Times use ${this.saved.timezone}.</p>` : A}${this.saved.model.away ? b2`<button type="button" class="away-off" ?disabled=${this.busy} @click=${async () => {
+    }}></label><p class="away-timezone">${t5("timezone", { zone: this.saved.timezone })}</p>` : A}${this.saved.model.away ? b2`<button type="button" class="away-off" ?disabled=${this.busy} @click=${async () => {
       if (await this.away(false)) this.popup = void 0;
-    }}>Turn Away off</button>` : A}` : A}
-      ${p4.kind === "name" ? b2`<label>Name<input autofocus required aria-label="Schedule name" .value=${p4.value} @input=${(e5) => {
+    }}>${this.t("turnOff")}</button>` : A}` : A}
+      ${p4.kind === "name" ? b2`<label><span>${t5("name")}</span><input autofocus required aria-label=${t5("scheduleName")} .value=${p4.value} @input=${(e5) => {
       p4.value = e5.target.value;
     }}></label>` : A}
-      ${p4.kind === "temperature" ? b2`${numeric(p4.target ? "Target" : p4.shared ? "Shared setback" : "Setback", "value", p4.value)}${!p4.target ? this.sharingField(p4, "value", p4.key) : A}<p>Range ${cap?.min}–${cap?.max}; step ${cap?.step}. Unavailable devices use cached capabilities.</p>` : A}
-      ${p4.kind === "state" ? stateField(p4.start ? "Start state" : "Stop state", p4.value, (v3) => {
+      ${p4.kind === "temperature" ? b2`${numeric(p4.target ? this.t("target") : p4.shared ? this.t("shared") : this.t("setback"), "value", p4.value)}${!p4.target ? this.sharingField(p4, "value", p4.key) : A}<p>${t5("range", { min: this.i18n.number(cap?.min), max: this.i18n.number(cap?.max), step: this.i18n.number(cap?.step) })}</p>` : A}
+      ${p4.kind === "state" ? stateField(p4.start ? this.t("startState") : this.t("stopState"), p4.value, (v3) => {
       p4.value = v3;
     }) : A}
-      ${p4.kind === "entities" ? b2`<label>Search<input aria-label="Search entities" .value=${p4.query} @input=${(e5) => {
-      this.popup = { ...p4, query: e5.target.value };
-    }}></label><div class="choices">${this.caps.filter((c5) => c5.supported && !this.draft.section.entities.some((m3) => this.draft.settings[m3.entity_key].entity_id === c5.entity_id) && (c5.name + " " + c5.entity_id).toLowerCase().includes(p4.query.toLowerCase())).map((c5) => b2`<button type="button" class=${p4.selected === c5.entity_id ? "selected" : ""} ?disabled=${!c5.available} @click=${() => this.chooseEntity(c5)}>${c5.name}<small>${c5.entity_id}${!c5.available ? " \xB7 Unavailable" : ""}</small></button>`)}</div>${cap ? cap.entity_id.startsWith("climate.") ? b2`${numeric("Target", "target", p4.target)}${numeric(p4.shared ? "Shared setback" : "Setback", "setback", p4.setback)}${this.sharingField(p4, "setback", Object.entries(this.draft.settings).find(([, setting]) => setting.entity_id === cap.entity_id)?.[0])}` : b2`${stateField("Start state", p4.start, (v3) => {
+      ${p4.kind === "entities" ? p4.loading ? b2`<p role="status">${t5("loadingEntities")}</p>` : b2`${this.entityPicker(p4, choices)}${this.entityFilters(p4, pool)}
+        ${p4.selected && cannotApply ? b2`<p role="status">${t5("unavailable")}</p>` : A}
+        ${cap ? cap.entity_id.startsWith("climate.") ? b2`
+          ${numeric(t5("target"), "target", p4.target)}${numeric(p4.shared ? t5("shared") : t5("setback"), "setback", p4.setback)}
+          ${this.sharingField(p4, "setback", Object.entries(this.draft.settings).find(([, setting]) => setting.entity_id === cap.entity_id)?.[0])}` : b2`${stateField(t5("startState"), p4.start, (v3) => {
       p4.start = v3;
-    })}${stateField("Stop state", p4.end, (v3) => {
+    })}${stateField(t5("stopState"), p4.end, (v3) => {
       p4.end = v3;
     })}` : A}` : A}
-      ${p4.kind === "band" ? b2`${p4.reason ? b2`<p>${p4.reason}</p>` : A}${p4.band?.one_off ? b2`<p class="one-off-details"><ha-icon icon="mdi:calendar-clock" aria-hidden="true"></ha-icon><strong>One-off</strong></p>` : A}<fieldset><div class="band-times">${["start", "end"].map((endpoint) => {
-      const label = endpoint === "start" ? "Start" : "Stop", field = `${endpoint}_dynamic`, dynamic = p4[field];
+      ${p4.kind === "band" ? b2`${p4.reason ? b2`<p>${t5("shorter")}</p>` : A}${p4.band?.one_off ? b2`<p class="one-off-details"><ha-icon icon="mdi:calendar-clock" aria-hidden="true"></ha-icon><strong>${this.t("once")}</strong></p>` : A}<fieldset><div class="band-times">${["start", "end"].map((endpoint) => {
+      const label = endpoint === "start" ? this.t("start") : this.t("stop"), field = `${endpoint}_dynamic`, dynamic = p4[field];
       const minute = endpoint === "start" ? resolved?.[0] : displayedStop;
       const predicted = predictedMinute(dynamic, this.solarFor(previewSub));
-      const prediction = predicted === void 0 ? "Unavailable" : `${time((predicted % 1440 + 1440) % 1440)} *${predicted < 0 ? " (previous day)" : predicted >= 1440 ? " (next day)" : ""}`;
+      const prediction = predicted === void 0 ? this.t("unavailable") : `${time((predicted % 1440 + 1440) % 1440)} *${predicted < 0 ? " " + t5("before") : predicted >= 1440 ? " " + t5("after") : ""}`;
       const requested = dynamic ? predicted : parseTime(p4[endpoint]);
       const changed = (p4.start_dynamic || p4.end_dynamic) && requested !== void 0 && minute !== void 0 && Number.isFinite(minute) && minute !== requested;
       const matchesStart = endpoint === "end" && changed && resolved && Math.max(0, Math.min(1440, requested)) < resolved[0];
       return b2`<div class="band-endpoint">
-          <label>${label}${dynamic ? b2`<select aria-label=${`${label} solar event`} .value=${dynamic.event} @change=${(e5) => {
+          <label>${label}${dynamic ? b2`<select aria-label=${t5("solarLabel", { label })} .value=${dynamic.event} @change=${(e5) => {
         dynamic.event = e5.target.value;
         this.requestUpdate();
-      }}>${solarEvents.map(([event, name]) => b2`<option value=${event} ?selected=${dynamic.event === event}>${name}</option>`)}</select>` : fixedTime(endpoint, label)}</label>
-          <label class="filter-check"><input type="checkbox" aria-label=${`${label} solar event`} .checked=${!!dynamic} @change=${(e5) => {
+      }}>${solarEvents.map((event) => b2`<option value=${event} ?selected=${dynamic.event === event}>${t5(event)}</option>`)}</select>` : fixedTime(endpoint, label)}</label>
+          <label class="filter-check"><input type="checkbox" aria-label=${t5("solarLabel", { label })} .checked=${!!dynamic} @change=${(e5) => {
         p4[field] = e5.target.checked ? { event: endpoint === "start" ? "sunrise" : "sunset", offset: 0 } : void 0;
         this.requestUpdate();
-      }}>Solar event</label>
-          ${dynamic ? b2`<label>Offset (minutes)<input aria-label=${`${label} offset minutes`} type="number" required min="-300" max="300" step="1" .value=${String(dynamic.offset)} @input=${(e5) => {
+      }}>${this.t("solar")}</label>
+          ${dynamic ? b2`<label>${this.t("offset")}<input aria-label=${t5("offsetLabel", { label })} type="number" required min="-300" max="300" step="1" .value=${String(dynamic.offset)} @input=${(e5) => {
         dynamic.offset = Number(e5.target.value);
         this.requestUpdate();
-      }}></label><output class="endpoint-preview" aria-label=${`${label} resolved time`} aria-live="polite">${prediction}</output>` : A}
-          ${changed ? b2`<output class="endpoint-clamp" aria-label=${`${label} band time`} aria-live="polite">Band time: ${time(minute)}${dynamic ? " *" : ""}</output>${matchesStart ? b2`<small class="endpoint-clamp">Stop matches start</small>` : A}` : A}
+      }}></label><output class="endpoint-preview" aria-label=${t5("resolved", { label })} aria-live="polite">${prediction}</output>` : A}
+          ${changed ? b2`<output class="endpoint-clamp" aria-label=${t5("bandTimeLabel", { label })} aria-live="polite">${t5("bandTime", { time: time(minute) })}${dynamic ? " *" : ""}</output>${matchesStart ? b2`<small class="endpoint-clamp">${this.t("matches")}</small>` : A}` : A}
         </div>`;
-    })}</div>${p4.start_dynamic || p4.end_dynamic ? b2`<p class="band-preview-date">Times for ${previewDate}</p>` : A}<p class="band-help">Five-minute steps. Stop 23:59 means midnight.</p>
-      ${!(p4.band?.one_off || p4.one_off) ? b2`<label>Band status<select aria-label="Band status" .value=${p4.disabled ? "disabled" : "enabled"} @change=${(e5) => {
+    })}</div>${p4.start_dynamic || p4.end_dynamic ? b2`<p class="band-preview-date">${t5("timesFor", { date: this.i18n.date(previewDate) })}</p>` : A}<p class="band-help">${this.t("bandHelp")}</p>
+      ${!(p4.band?.one_off || p4.one_off) ? b2`<label>${this.t("bandStatus")}<select aria-label=${this.t("bandStatus")} .value=${p4.disabled ? "disabled" : "enabled"} @change=${(e5) => {
       p4.disabled = e5.target.value === "disabled";
       this.requestUpdate();
-    }}><option value="enabled">Enabled</option><option value="disabled">Disabled</option></select></label>
-      ${p4.disabled ? b2`<label>Disable for<select aria-label="Disable for" .value=${p4.disableMode ?? "permanent"} @change=${(e5) => {
+    }}><option value="enabled">${this.t("enabled")}</option><option value="disabled">${this.t("disabled")}</option></select></label>
+      ${p4.disabled ? b2`<label>${this.t("disableFor")}<select aria-label=${this.t("disableFor")} .value=${p4.disableMode ?? "permanent"} @change=${(e5) => {
       p4.disableMode = e5.target.value;
       this.requestUpdate();
-    }}><option value="permanent">Permanent</option><option value="until">Until…</option></select></label>
-      ${p4.disableMode === "until" ? b2`<label>Re-enable date and time<input aria-label="Re-enable date and time" type="datetime-local" .value=${p4.until ? p4.until.includes("+") || p4.until.endsWith("Z") ? localDateTime(this.saved.timezone, new Date(p4.until)) : p4.until : ""} min=${localDateTime(this.saved.timezone)} @input=${(e5) => {
+    }}><option value="permanent">${this.t("permanent")}</option><option value="until">${this.t("until")}</option></select></label>
+      ${p4.disableMode === "until" ? b2`<label>${this.t("reenable")}<input aria-label=${this.t("reenable")} type="datetime-local" .value=${p4.until ? p4.until.includes("+") || p4.until.endsWith("Z") ? localDateTime(this.saved.timezone, new Date(p4.until)) : p4.until : ""} min=${localDateTime(this.saved.timezone)} @input=${(e5) => {
       p4.until = e5.target.value;
     }}></label>` : A}` : A}
-      <p>Disabled bands are skipped. Enabling an active band runs its start settings. Apply, then Save.</p>` : A}</fieldset>${!p4.band ? b2`<div class="one-off-option"><label class="filter-check"><input type="checkbox" aria-label="One-off" aria-describedby="one-off-help" .checked=${!!p4.one_off} @change=${(e5) => {
-      p4.one_off = e5.target.checked;
-      if (p4.one_off) p4.disabled = false;
+      <p>${this.t("bandStatusHelp")}</p>` : A}</fieldset>
+      ${policyFields("band", p4.settings ??= {}, () => this.requestUpdate(), t5)}
+      ${recurrence(!!(p4.band?.one_off || p4.one_off), !!p4.band, (once) => {
+      p4.one_off = once;
+      if (once) p4.disabled = false;
       this.requestUpdate();
-    }}>One-off</label><p id="one-off-help">Will be removed once complete</p></div>` : A}` : A}
-      ${p4.kind === "sub-disable" ? b2`<label>Sub-schedule status<select aria-label="Sub-schedule status" .value=${!p4.disabled ? "enabled" : p4.disableMode} @change=${(e5) => {
+    }, t5)}` : A}
+      ${p4.kind === "sub-disable" ? b2`<label>${t5("subStatus")}<select aria-label=${t5("subStatus")} .value=${!p4.disabled ? "enabled" : p4.disableMode} @change=${(e5) => {
       const value = e5.target.value;
       p4.disabled = value !== "enabled";
       p4.disableMode = value === "until" ? "until" : "permanent";
       this.requestUpdate();
-    }}><option value="enabled">Enabled</option><option value="permanent">Disabled permanently</option><option value="until">Disabled until…</option></select></label>${p4.disabled && p4.disableMode === "until" ? b2`<label>Re-enable date and time<input aria-label="Re-enable date and time" required type="datetime-local" .value=${p4.until ? p4.until.includes("+") || p4.until.endsWith("Z") ? localDateTime(this.saved.timezone, new Date(p4.until)) : p4.until : ""} min=${localDateTime(this.saved.timezone)} @input=${(e5) => {
+    }}><option value="enabled">${t5("enabled")}</option><option value="permanent">${t5("permanently")}</option><option value="until">${t5("timedDisable")}</option></select></label>${p4.disabled && p4.disableMode === "until" ? b2`<label>${t5("reenable")}<input aria-label=${t5("reenable")} required type="datetime-local" .value=${p4.until ? p4.until.includes("+") || p4.until.endsWith("Z") ? localDateTime(this.saved.timezone, new Date(p4.until)) : p4.until : ""} min=${localDateTime(this.saved.timezone)} @input=${(e5) => {
       p4.until = e5.target.value;
-    }}></label><p>Times use ${this.saved.timezone}.</p>` : A}<p>Disabled sub-schedules skip all band transitions and leave devices unchanged. Apply, then Save.</p>` : A}
+    }}></label><p>${t5("timezone", { zone: this.saved.timezone })}</p>` : A}<p>${t5("subHelp")}</p>` : A}
       ${p4.kind === "subs" ? b2`<div class="choices">${this.draft.section.sub_schedules.map((sub, i7) => b2`<button type="button" class=${i7 === this.draft.selected ? "selected" : ""} @click=${() => {
       this.draft.selected = i7;
       this.changed();
       this.popup = void 0;
-    }}>${this.subLabel(sub, i7)}: ${sub.days.map((d3) => days[d3]).join(", ") || "No days yet"}</button>`)}</div>` : A}
-      ${p4.kind === "category" ? b2`<label>Category<select aria-label="Category" .value=${p4.choice} @change=${(e5) => {
+    }}>${this.subLabel(sub, i7)}: ${sub.days.map((d3) => days[d3]).join(", ") || this.t("noDays")}</button>`)}</div>` : A}
+      ${p4.kind === "category" ? b2`<label>${this.t("category")}<select aria-label=${this.t("category")} .value=${p4.choice} @change=${(e5) => {
       this.popup = { ...p4, choice: e5.target.value };
-    }}><option value="none" ?selected=${p4.choice === "none"}>Unassigned</option>${categories([...this.saved.model.schedules, this.draft.section]).map((name) => b2`<option value=${`category:${name}`} ?selected=${p4.choice === `category:${name}`}>${name}</option>`)}<option value="new" ?selected=${p4.choice === "new"}>Create new category…</option></select></label>${p4.choice === "new" ? b2`<label>New category<input aria-label="New category" required .value=${p4.name} @input=${(e5) => {
+    }}><option value="none" ?selected=${p4.choice === "none"}>${this.t("unassigned")}</option>${categories([...this.saved.model.schedules, this.draft.section]).map((name) => b2`<option value=${`category:${name}`} ?selected=${p4.choice === `category:${name}`}>${name}</option>`)}<option value="new" ?selected=${p4.choice === "new"}>${this.t("createCategory")}</option></select></label>${p4.choice === "new" ? b2`<label>${this.t("newCategory")}<input aria-label=${this.t("newCategory")} required .value=${p4.name} @input=${(e5) => {
       p4.name = e5.target.value;
     }}></label>` : A}` : A}
       ${p4.kind === "filters" ? this.filterFields(p4) : A}
-      ${p4.kind === "away" && this.awayAction ? b2`<p role="status" class="away-progress">${this.awayAction === "on" ? "Setting Away\u2026" : "Resuming active schedules\u2026"}</p>` : A}${this.error ? b2`<p role="alert" class="error">${this.error}</p>` : A}<div class="popup-actions"><div class="tools">${p4.kind === "activation-notice" ? A : b2`<button type="button" ?disabled=${this.busy} @click=${() => {
+      ${p4.kind === "away" && this.awayAction ? b2`<p role="status" class="away-progress">${this.awayAction === "on" ? this.t("settingAway") : this.t("resuming")}</p>` : A}${this.error ? b2`<p role="alert" class="error">${this.error()}</p>` : A}<div class="popup-actions"><div class="tools">${p4.kind === "activation-notice" || p4.kind === "global" && !this.canSetPolicy ? A : b2`<button type="button" ?disabled=${this.busy} @click=${() => {
       this.popup = void 0;
       this.error = "";
-    }}>Cancel</button>`}<button class="save" type="submit" ?disabled=${this.busy}>${p4.kind === "activation-notice" ? "OK" : p4.kind === "activation-start" ? "Activate" : p4.kind === "subs" ? "Done" : p4.kind === "away" ? this.saved.model.away ? "Update Away" : "Enable Away" : "Apply"}</button></div>${p4.kind === "band" && p4.band ? b2`<button type="button" class="trash-button popup-trash" aria-label="Delete time band" title="Delete time band" @click=${async () => {
+    }}>${this.t("cancel")}</button>`}<button class="save" type="submit" ?disabled=${this.busy || cannotApply}>${p4.kind === "name" || p4.kind === "entities" ? t5("add") : p4.kind === "global" ? this.canSetPolicy ? this.t("save") : this.t("done") : p4.kind === "activation-notice" ? this.t("ok") : p4.kind === "activation-start" ? this.t("activate") : p4.kind === "subs" ? this.t("done") : p4.kind === "away" ? this.saved.model.away ? this.t("updateAway") : this.t("enableAway") : this.t("apply")}</button></div>${p4.kind === "band" && p4.band ? b2`<button type="button" class="trash-button popup-trash" aria-label=${this.t("deleteBand")} title=${this.t("deleteBand")} @click=${async () => {
       if (await this.removeBand(p4.band)) this.popup = void 0;
     }}>${this.trashIcon()}</button>` : A}</div>
     </form></div></div>`;
   }
   filterFields(p4) {
-    const options = filterOptions(this.saved.model.schedules, this.saved.locations);
+    const options = filterOptions(this.saved.model.schedules, this.saved.locations, this.t);
     return ["categories", "areas", "floors", "activity"].map((key) => {
-      const title = { categories: "Categories", areas: "Areas", floors: "Floors", activity: "Running now" }[key];
+      const title = this.t(key);
       const values = options[key], selected = p4.filters[key] ?? values.map((value) => value.value);
       const change = (option, checked) => {
         p4.filters[key] = checked ? [...selected, option.value] : selected.filter((value) => value !== option.value);
         this.requestUpdate();
       };
-      return b2`<fieldset class="filter-options" data-filter=${key}><legend>${title}</legend><label class="filter-check"><input type="checkbox" aria-label=${`Select all ${key === "activity" ? "statuses" : key}`} .checked=${selected.length === values.length} .indeterminate=${selected.length > 0 && selected.length < values.length} @change=${(e5) => {
+      return b2`<fieldset class="filter-options" data-filter=${key}><legend>${title}</legend><label class="filter-check"><input type="checkbox" aria-label=${this.t({ categories: "allCategories", areas: "allAreas", floors: "allFloors", activity: "allActivity" }[key])} .checked=${selected.length === values.length} .indeterminate=${selected.length > 0 && selected.length < values.length} @change=${(e5) => {
         p4.filters[key] = e5.target.checked ? values.map((value) => value.value) : [];
         this.requestUpdate();
-      }}>Select all</label>${values.map((option) => b2`<label class="filter-check"><input type="checkbox" aria-label=${option.label} .checked=${selected.includes(option.value)} @change=${(e5) => change(option, e5.target.checked)}>${option.label}</label>`)}</fieldset>`;
+      }}>${this.t("selectAll")}</label>${values.map((option) => b2`<label class="filter-check"><input type="checkbox" aria-label=${option.label} .checked=${selected.includes(option.value)} @change=${(e5) => change(option, e5.target.checked)}>${option.label}</label>`)}</fieldset>`;
     });
   }
   updated(changes) {
+    if (changes.has("i18n")) {
+      this.previewLayout();
+      this.queueTimeLayout();
+    }
     if (changes.has("saved")) this.armActivationCountdown();
     if (changes.has("draft")) this.shadowRoot?.querySelectorAll("hsm-timeline").forEach((t5) => t5.requestUpdate());
-    if (changes.has("popup") && this.popup) this.shadowRoot?.querySelector('.dialog input:not([type="radio"]),.dialog input[type="radio"]:checked,.dialog select,.dialog button')?.focus();
+    if (changes.has("popup")) {
+      if (this.popup) {
+        if (!changes.get("popup")) {
+          const trigger = this.popup.kind === "global" ? ".settings-cog" : this.popup.kind === "schedule" ? ".schedule-settings" : this.popup.kind === "entities" ? ".edit-actions .add" : void 0;
+          this.popupTrigger = trigger ? this.shadowRoot?.querySelector(trigger) ?? void 0 : this.shadowRoot?.activeElement;
+        }
+        this.previewLayout();
+        if (this.popup.kind === "global") this.shadowRoot?.querySelector(".popup-global h3")?.focus({ preventScroll: true });
+        else if (this.popup.kind === "entities") {
+          const previous = changes.get("popup");
+          if (!previous) this.shadowRoot?.querySelector(".popup-entities h3")?.focus({ preventScroll: true });
+          else if (previous.kind === "entities" && previous.loading && !this.popup.native && !this.shadowRoot?.activeElement?.matches("button"))
+            this.shadowRoot?.querySelector(".popup-entities input,.popup-entities select:enabled,.popup-entities button:enabled")?.focus({ preventScroll: true });
+        } else this.shadowRoot?.querySelector('.dialog input:not([type="radio"]),.dialog input[type="radio"]:checked,.dialog select,.dialog button')?.focus();
+      } else {
+        this.popupTrigger?.focus({ preventScroll: true });
+        this.popupTrigger = void 0;
+      }
+    }
     if (changes.has("confirmation") && this.confirmation) this.shadowRoot?.querySelector(".confirm button")?.focus();
     if (this.popup?.kind === "preview-subs") this.placePreviewOptions();
     if (this.peek) {
@@ -2282,42 +3269,47 @@ var SchedulingManagerCard = class extends i4 {
     if (changes.has("saved") || changes.has("draft") || changes.has("clock") || changes.has("filters") || changes.has("collapsedCategories") || changes.has("peek") || changes.has("popup")) this.queueTimeLayout();
   }
   render() {
-    if (!this.saved) return b2`<ha-card><p>Loading Visual Scheduler…</p>${this.connectionMessage ? b2`<p role="status">${this.connectionMessage}</p>` : A}${this.error ? b2`<p role="alert">${this.error}</p>` : A}</ha-card>`;
+    const { t: t5, locale, weekdays } = this.i18n;
+    if (!this.saved) return b2`<ha-card lang=${locale}><p>${this.t("loading")}</p>${this.connectionMessage ? b2`<p role="status">${this.connectionMessage()}</p>` : A}${this.error ? b2`<p role="alert">${this.error()}</p>` : A}</ha-card>`;
     const title = viewTitle(this);
-    const options = filterOptions(this.saved.model.schedules, this.saved.locations);
+    const options = filterOptions(this.saved.model.schedules, this.saved.locations, t5);
     const filters = normalizeFilters(this.filters, options), filtered = isFiltered(filters);
     const displayed = this.saved.model.schedules.map((section) => this.draft?.section.id === section.id ? this.draft.section : section);
     if (this.draft?.isNew) displayed.push(this.draft.section);
     const sections = visibleSchedules(displayed, filters, this.saved.locations, this.saved.active_schedules, this.draft?.section.id);
-    const ordered = categoryGroups(displayed, this.saved.active_schedules, this.draft ? { id: this.draft.section.id, position: this.draft.display_position ?? 0 } : void 0);
+    const ordered = categoryGroups(displayed, this.saved.active_schedules, this.draft ? { id: this.draft.section.id, position: this.draft.display_position ?? 0 } : void 0, t5);
     const visibleIds = new Set(sections.map((section) => section.id));
-    const groups = ordered.map((group) => {
-      const shown = group.sections.filter((section) => visibleIds.has(section.id));
-      return { ...group, sections: shown, active: shown.filter((section) => this.saved.active_schedules?.[section.id]).length };
-    }).filter((group) => group.sections.length);
-    const showAll = groups.every((group) => this.collapsedCategories.has(group.key));
-    const returnLabel = this.saved.model.away_until ? awayUntilLabel(this.saved.model.away_until, this.saved.timezone) : "";
-    return b2`<ha-card><header><div class="header-heading">${title ? b2`<h2>${title}</h2>` : A}<div class="day-box">${this.clock.weekday}</div></div><span class="header-space" aria-hidden="true"></span><div class="category-controls"><button aria-label=${`${showAll ? "Show" : "Hide"} all categories`} ?disabled=${!groups.length} @click=${() => this.setAllCategories(groups, !showAll)}>${showAll ? "Show all" : "Hide all"}</button></div><div class=${`filter-controls ${filtered ? "filtered" : ""}`}>${filtered ? b2`<button class="remove clear-filter" aria-label="Clear schedule filters" @click=${() => {
+    const groups = ordered.map((group2) => {
+      const shown = group2.sections.filter((section) => visibleIds.has(section.id));
+      return { ...group2, sections: shown, active: shown.filter((section) => this.saved.active_schedules?.[section.id]).length };
+    }).filter((group2) => group2.sections.length);
+    const showAll = groups.every((group2) => this.collapsedCategories.has(group2.key));
+    const returnLabel = this.saved.model.away_until ? awayUntilLabel(this.saved.model.away_until, this.saved.timezone, locale) : "";
+    return b2`<ha-card lang=${locale}><header><div class="header-heading">${title ? b2`<h2>${title}</h2>` : A}<div class="day-box">${weekdays[this.clock.day]}</div></div><span class="header-space" aria-hidden="true"></span><div class="category-controls"><button aria-label=${t5(showAll ? "showCategories" : "hideCategories")} ?disabled=${!groups.length} @click=${() => this.setAllCategories(groups, !showAll)}>${showAll ? this.t("showAll") : this.t("hideAll")}</button></div><div class=${`filter-controls ${filtered ? "filtered" : ""}`}>${filtered ? b2`<button class="remove clear-filter" aria-label=${this.t("clear")} @click=${() => {
       this.filters = allFilters();
-    }}>✕</button>` : A}<button class=${filtered ? "selected" : ""} aria-label="Filter schedules" aria-pressed=${filtered} @click=${() => {
+    }}>✕</button>` : A}<button class=${filtered ? "selected" : ""} aria-label=${this.t("filters")} aria-pressed=${filtered} @click=${() => {
       this.popup = { kind: "filters", filters: Object.fromEntries(Object.entries(options).map(([key, values]) => [key, [...filters[key] ?? values.map((value) => value.value)]])) };
-    }}>☷ Filter</button></div><button ?disabled=${!this.saved.editable || this.busy} @click=${async () => {
+    }}>☷ ${this.t("filter")}</button></div><button ?disabled=${!this.saved.editable || this.busy} @click=${async () => {
       if (await this.discard()) this.popup = { kind: "name", value: "" };
-    }}>＋ Schedule</button><div class="away-control"><button class=${this.saved.model.away ? "selected" : "away"} aria-pressed=${this.saved.model.away} ?disabled=${!this.saved.editable || this.busy} title=${this.saved.model.away ? returnLabel ? `Away until ${returnLabel}` : "Away until you turn it off" : "Set Away mode"} @click=${this.openAway}>Away</button>${returnLabel ? b2`<span class="away-return">Until ${returnLabel}</span>` : A}</div></header>
-      ${this.connectionMessage ? b2`<p role="status">${this.connectionMessage}</p>` : A}
+    }}>＋ ${this.t("schedule")}</button>
+      <div class="away-control"><button class=${this.saved.model.away ? "selected" : "away"} aria-pressed=${this.saved.model.away} ?disabled=${!this.saved.editable || this.busy} title=${this.saved.model.away ? returnLabel ? t5("awayUntilDate", { date: returnLabel }) : this.t("awayIndefinite") : this.t("setAway")} @click=${this.openAway}>${this.t("away")}</button>
+        ${this.settingsButton()}
+        ${returnLabel ? b2`<span class="away-return">${t5("untilDate", { date: returnLabel })}</span>` : A}</div></header>
+      ${this.connectionMessage ? b2`<p role="status">${this.connectionMessage()}</p>` : A}
       ${this.cardUpdateNotice()}
-      ${this.error && !this.popup ? b2`<p class="error" role="alert">${this.error}</p>` : A}
-      ${this.saved.storage_error ? b2`<p class="error" role="alert">Storage: ${this.saved.storage_error}</p>` : A}
-      ${this.saved.applying ? b2`<p class="device-progress" role="status">Updating devices…</p>` : A}
-      ${this.draft && this.draft.revision !== this.saved.model.revision ? b2`<p class="error" role="alert">Saved state changed elsewhere. Your unsaved changes are retained. Cancel and reopen to reload before saving.</p>` : A}
-      ${groups.map((group) => this.categoryView(group))}
-      ${!this.saved.model.schedules.length && !this.draft ? b2`<p class="empty">Add a schedule to begin.</p>` : A}
-      ${this.saved.model.schedules.length && !sections.length && !this.draft ? b2`<p class="empty">No schedules match this filter.</p>` : A}
-      ${this.sharedTime ? b2`<div class="shared-time" role="img" aria-label=${`Current time ${time(this.clock.minute)}`} style=${`left:${this.sharedTime.left}px;top:${this.sharedTime.top}px;height:${this.sharedTime.height}px`}><span class="shared-time-label">${time(this.clock.minute)}</span><span class="shared-time-line"></span></div>` : A}
-      ${this.draft && draftError(this.draft, this.caps) ? b2`<p class="hint validation" role="status">${draftError(this.draft, this.caps)}</p>` : A}
-      ${Object.values(this.saved.status).map((s5) => b2`<p class="error" role="status">${s5.entity_id}: ${s5.message}</p>`)}
+      ${this.saved.editable ? Object.entries(this.saved.replacements ?? {}).map(([key, replacement]) => b2`<p class="error" role="alert">${this.saved.model.entity_settings[key].entity_id}: ${t5("replacement")} <button ?disabled=${this.busy || !!this.draft} @click=${() => this.rebind(key, replacement)}>${t5("rebind")}</button></p>`) : A}
+      ${this.error && !this.popup ? b2`<p class="error" role="alert">${this.error()}</p>` : A}
+      ${this.saved.storage_error ? b2`<p class="error" role="alert">${t5("storage", { error: t5("unconfirmed") })}</p>` : A}
+      ${this.saved.applying ? b2`<p class="device-progress" role="status">${this.t("updating")}</p>` : A}
+      ${this.draft && this.draft.revision !== this.saved.model.revision ? b2`<p class="error" role="alert">${this.t("stale")}</p>` : A}
+      ${groups.map((group2) => this.categoryView(group2))}
+      ${!this.saved.model.schedules.length && !this.draft ? b2`<p class="empty">${this.t("empty")}</p>` : A}
+      ${this.saved.model.schedules.length && !sections.length && !this.draft ? b2`<p class="empty">${this.t("noMatch")}</p>` : A}
+      ${this.sharedTime ? b2`<div class="shared-time" role="img" aria-label=${t5("currentTime", { time: time(this.clock.minute) })} style=${`left:${this.sharedTime.left}px;top:${this.sharedTime.top}px;height:${this.sharedTime.height}px`}><span class="shared-time-label">${time(this.clock.minute)}</span><span class="shared-time-line"></span></div>` : A}
+      ${this.draft && draftError(this.draft, this.caps, t5) ? b2`<p class="hint validation" role="status">${draftError(this.draft, this.caps, t5)}</p>` : A}
+      ${Object.values(this.saved.status).map((s5) => b2`<p class="error" role="status">${s5.entity_id}: ${this.i18n.feedback(s5.message)}</p>`)}
       ${this.popupView()}
-      ${this.confirmation ? b2`<div class="backdrop"><div class="dialog confirm" role="alertdialog" aria-modal="true" aria-label="Confirm action" @keydown=${(e5) => {
+      ${this.confirmation ? b2`<div class="backdrop"><div class="dialog confirm" role="alertdialog" aria-modal="true" aria-label=${this.t("confirm")} @keydown=${(e5) => {
       if (e5.key === "Escape") {
         this.confirmation?.resolve(false);
         this.confirmation = void 0;
@@ -2328,19 +3320,63 @@ var SchedulingManagerCard = class extends i4 {
         controls[(at + 1) % 2]?.focus();
         e5.preventDefault();
       }
-    }}><p>${this.confirmation.message}</p><div class="tools"><button @click=${() => {
+    }}><p>${this.confirmation.message()}</p><div class="tools"><button @click=${() => {
       this.confirmation?.resolve(false);
       this.confirmation = void 0;
-    }}>No</button><button class="remove" @click=${() => {
+    }}>${this.t("no")}</button><button class="remove" @click=${() => {
       this.confirmation?.resolve(true);
       this.confirmation = void 0;
-    }}>Yes</button></div></div></div>` : A}
+    }}>${this.t("yes")}</button></div></div></div>` : A}
     </ha-card>`;
   }
   static {
     this.styles = i`
+    .popup-entities :is(ha-entity-picker,ha-area-picker){display:block;width:100%;min-width:0;overflow-wrap:normal}
+    /* HA's picker renders the placeholder in a nested combo-box headline. */
+    .popup-entities ha-entity-picker[data-empty]{--ha-font-size-m:17px}
+    .entity-filters ha-area-picker{--ha-font-size-m:16px}
+    .popup-entities .entity-search input::placeholder{font-size:17px}
+    .entity-filters{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:16px 0;color:var(--secondary-text-color,#60666b)}
+    .popup-entities h3{display:flex;align-items:center;gap:8px}
+    .popup-entities h3 ha-icon{--mdc-icon-size:20px;flex:none;color:var(--primary-color,#286dcc);pointer-events:none}
+    .entity-filters strong{font-size:16px;margin-bottom:-4px}
+    .entity-filters :is(label,.area-field)>span,.popup-name label>span{font-weight:700}
+    .popup-name label>span{display:block;margin-bottom:8px}
+    /* WebKit propagates a long option's intrinsic width past the select. */
+    .dialog .entity-filters label{position:relative;overflow:clip;overflow-clip-margin:4px}
+    .dialog .entity-filters label,.area-field,.dialog .entity-search{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:0;line-height:1.3}
+    .dialog .entity-filters select,.dialog .entity-search input{height:52px;font-size:16px;padding:10px 16px;background:var(--input-fill-color,var(--secondary-background-color,#eee));color:var(--primary-text-color,#222);border:0;border-bottom:1px solid var(--secondary-text-color,#777);border-radius:4px 4px 0 0;text-overflow:ellipsis}
+    .dialog .entity-filters select{appearance:none;padding-inline-end:44px;font-weight:var(--ha-font-weight-normal,400)}
+    .dialog .entity-filters select.domain{background:transparent}
+    .entity-filters select:focus-visible{outline:2px solid var(--primary-color,#286dcc);outline-offset:-2px}
+    .entity-filters select:has(option[value=""]:checked){color:var(--secondary-text-color,#60666b)}
+    .entity-filters label::after{content:'';position:absolute;inset-inline-end:20px;bottom:24px;border:4px solid transparent;border-bottom:0;border-top-color:currentColor;pointer-events:none}
+    .popup-entities .choices{max-height:min(180px,24dvh);margin-top:6px}
+    .popup-entities .choices button{overflow-wrap:anywhere}
+    :is(.popup-name,.popup-entities) .popup-actions .tools{flex-wrap:wrap}
+    .dialog .language{font-weight:600;margin-bottom:4px}.language select{margin-top:5px;font-weight:400}
+    #language-help{font-size:13px;color:var(--secondary-text-color,#666);margin-bottom:12px}
+    ha-card:not([lang="en-GB"]) .entity button{max-width:42%;min-width:0;overflow-wrap:anywhere}
+    ha-card:not([lang="en-GB"]) .entity span{min-width:20%;overflow-wrap:anywhere}
+    .dialog{overflow-wrap:anywhere}.dialog select,.band-endpoint,.header-heading,.header-heading h2{min-width:0;max-width:100%}
+    .entity button{overflow-wrap:anywhere}
+    @media(max-width:480px){ha-card:not([lang="en-GB"]) .band-times{grid-template-columns:1fr;gap:0}ha-card:not([lang="en-GB"]) .band-endpoint>label>select{max-width:100%}}
     .editor-order-controls{position:absolute;top:6px;right:8px;z-index:3;display:flex;gap:4px}.editor-order-controls button{min-width:36px;min-height:36px;padding:4px 7px;font-size:20px;line-height:1}.editing .timeline-region>.days{padding-right:86px;box-sizing:border-box}.setback-sharing .filter-check{margin-bottom:0}.setback-sharing small{font-size:11px;margin:2px 0 0}
-    .one-off-option .filter-check{margin-bottom:0}.one-off-option #one-off-help{margin:2px 0 0}
+    header .away-control{grid-template-columns:auto auto;column-gap:6px;justify-content:end}.away-return{grid-column:1/-1}
+    header .settings-cog,.edit-actions .schedule-settings{display:grid;place-items:center;flex:none;box-sizing:border-box;width:36px;padding:4px;border-radius:5px;--mdc-icon-size:22px}
+    header .settings-cog,.edit-footer .edit-actions button{min-height:36px}
+    @media(max-width:850px){header .settings-cog,.edit-footer .edit-actions button{min-height:40px}}
+    .dialog:is(.popup-global,.popup-schedule,.popup-band){max-width:660px;max-height:calc(100dvh - 24px);overscroll-behavior:contain;box-shadow:0 4px 14px #0003;border:1px solid var(--divider-color,#aaa);font-size:16px;line-height:1.25}
+    .backdrop:has(.popup-global){background:transparent}.dialog.popup-global{position:absolute;width:calc(100% - 16px)}
+    .backdrop .dialog.popup-band{max-width:840px}.popup-band .fixed-time,.band-endpoint>label>select,.band-endpoint input[type=number]{max-width:175px}
+    .dialog .policy{margin:12px 0}.policy legend{font-size:17px;font-weight:bold;padding:0;width:100%}
+    .policy+.policy legend{border-top:1px solid var(--divider-color,#aaa);padding-top:12px}
+    .dialog .policy label{display:flex;align-items:flex-start;gap:10px;border:1px solid transparent;border-radius:5px;margin:4px 0;padding:7px 9px;cursor:pointer}
+    .dialog .policy:disabled label{cursor:default}.dialog .policy label.chosen{border-color:color-mix(in srgb,var(--green) 32%,transparent);background:color-mix(in srgb,var(--green) 11%,transparent)}
+    .policy small{font-size:14px;color:var(--secondary-text-color,#666);margin-top:2px}
+    .dialog .policy input{flex:none;width:19px;height:19px;margin:1px 0 0;padding:0;accent-color:var(--green)}
+    .policy~.popup-actions{justify-content:flex-end;flex-direction:row-reverse}.policy~.popup-actions .tools{margin-left:auto}.policy~.popup-actions .popup-trash{margin:0}
+    .policy~.popup-actions .save{background:color-mix(in srgb,var(--green) 14%,transparent)}
     fieldset{border:0;padding:0;margin:0;min-width:0}.one-off-details{display:flex;align-items:center;gap:6px;font-size:14px}.one-off-details ha-icon{color:#e53935}
     :host{--orange:#ff861f;--blue:var(--info-color,#009edc);--green:var(--success-color,#23ad4b);--red:var(--error-color,#b71936);--timeline-min-width:600px;display:block;color:var(--primary-text-color,#222);font-family:var(--paper-font-body1_-_font-family,Arial,sans-serif)}
     ha-card{display:block;position:relative;background:var(--ha-card-background,var(--card-background-color,#fff));border-radius:0;overflow:clip;padding-bottom:0}
@@ -2355,12 +3391,20 @@ var SchedulingManagerCard = class extends i4 {
     header{position:sticky;top:var(--header-height,0px);z-index:5}
     section{position:relative;display:grid;grid-template-columns:354px minmax(0,1fr);gap:0;border-bottom:2px solid var(--primary-text-color,#111);padding:0;align-items:stretch}section::after{content:'';position:absolute;left:0;right:0;bottom:-2px;height:2px;background:var(--primary-text-color,#111);z-index:2;pointer-events:none}
     .schedule-panel{position:relative;z-index:2;min-width:0;padding:6px 8px;background:var(--schedule-panel-background,color-mix(in srgb,var(--app-header-background-color,var(--primary-color,#03a9f4)) 55%,var(--card-background-color,#fff)));border:1px solid var(--primary-text-color,#111);border-bottom:0;box-sizing:border-box;display:flex;flex-direction:column}
-    .category-watermark{position:absolute;z-index:0;top:42px;right:12px;max-width:45%;font-size:44px;font-weight:700;line-height:1.1;color:var(--secondary-text-color,#999);opacity:.25;pointer-events:none;overflow-wrap:anywhere;text-align:right}.timeline-region{position:relative;z-index:2}.edit-actions{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.edit-actions button{font-size:12px;padding:5px 7px;min-height:36px;white-space:nowrap}
+    .category-watermark{position:absolute;z-index:0;top:42px;right:12px;max-width:45%;font-size:44px;font-weight:700;line-height:1.1;color:var(--secondary-text-color,#999);opacity:.25;pointer-events:none;overflow-wrap:anywhere;text-align:right}.timeline-region{position:relative;z-index:2}
     .section-meta .tools .activate-now{width:32px;flex:none;padding:0;display:inline-grid;place-items:center;text-align:center}.activate-now ha-icon{--mdc-icon-size:18px;display:block;width:18px;height:18px;line-height:0}.section-meta .tools .activate-now.running{background:#27773b;color:#ffe34f;font-size:10px;letter-spacing:-.25px;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
     .section-meta{display:flex;gap:6px;align-items:center;flex-wrap:nowrap;min-height:36px;margin-bottom:6px}.name{background:transparent;border:0;border-radius:0;color:var(--primary-text-color,#222);font-size:22px;font-weight:500;text-align:left;min-width:0;flex:1;overflow-wrap:anywhere;padding:2px 3px}.name:disabled{opacity:1}.section-meta .tools{margin-left:auto;flex-wrap:nowrap}.section-meta .tools button{font-size:12px;padding:5px 8px;min-height:36px}.section-meta .tools .burger{font-size:21px;line-height:1;padding:5px 8px}
     .entities{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.entity{display:flex;align-items:stretch;margin:0;gap:0;min-width:0}.entity span{flex:1;min-width:0;overflow-wrap:anywhere;border:2px solid var(--primary-text-color,#222);padding:5px 3px;text-align:center;font-size:12px;line-height:1.2;background:var(--ha-card-background,var(--card-background-color,#fff))}.entity button{font-size:11px;padding:4px 3px;min-width:34px;min-height:34px}.entity .setback,.entity .target{max-width:60px;overflow-wrap:anywhere}.entity .setback{background:var(--blue);color:#071820;border-radius:0 6px 6px 0;border:0}.entity .target{background:var(--orange);color:#221000;border-radius:6px 0 0 6px;border:0}.entity button:disabled{opacity:1}.entity .remove{border-radius:5px;min-width:28px;margin-left:3px;padding:3px}small{font-size:10px;display:block}.entity .target small,.entity .setback small{font-size:9px;display:inline}
     .editing .entities{grid-template-columns:repeat(2,minmax(0,1fr))}.editing .entity span{font-size:11px}.editing .entity button{min-width:28px;min-height:34px;padding:4px 2px}.editing .entity .trash-button{min-width:24px;padding:2px;margin-left:1px}.trash-icon{display:block;width:20px;height:20px;flex-shrink:0}.trash-button{background:transparent;color:var(--secondary-text-color,#666);border:0;border-radius:5px;display:grid;place-items:center;cursor:pointer}.trash-button:hover{color:var(--error-color,#b71936);background:color-mix(in srgb,var(--error-color,#b71936) 10%,transparent)}.section-trash{min-width:36px;padding:6px}.section-trash .trash-icon{width:24px;height:24px}.entity-trash .trash-icon{width:15px;height:15px}
-    .edit-footer{margin-top:auto;padding-top:32px}.edit-bottom{display:flex;gap:6px;align-items:center;justify-content:space-between}.edit-bottom .tools{flex-wrap:nowrap;gap:4px}.edit-bottom button{font-size:11px;min-height:32px;padding:5px 7px}.edit-bottom .category-button{max-width:55%;overflow-wrap:anywhere}.edit-actions{padding-bottom:4px}.edit-actions button{font-size:11px;min-height:32px}
+    .edit-footer{margin-top:auto;padding-top:32px;container-type:inline-size}
+    .edit-actions,.activation-actions,.edit-bottom{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+    .edit-actions{margin-bottom:10px}
+    .edit-actions button{font-size:11px;padding:5px;max-width:100%;overflow-wrap:anywhere}
+    .activation-actions{flex-wrap:nowrap;max-width:100%;gap:inherit}
+    .edit-bottom .tools{margin-left:auto;gap:4px}
+    .edit-bottom button{font-size:11px;min-height:32px;padding:5px 7px}
+    .edit-bottom .category-button{max-width:100%;overflow-wrap:anywhere}
+    @container (max-width:310px){.edit-actions{gap:4px}.edit-actions button:not(.schedule-settings){padding-inline:2px;font-size:10px}}
     .view-days{display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin:0 0 4px}.view-day{display:inline-block;border-radius:5px;padding:4px 6px;font-size:11px;font-weight:600;line-height:1.2}.view-day.active{background:color-mix(in srgb,var(--green) 28%,var(--card-background-color,#fff));color:var(--primary-text-color,#222)}.view-day.inactive{background:var(--disabled-text-color,#777);color:white}
     .view-sub-number{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:26px;height:26px;min-height:26px;padding:0;border:0;margin-left:4px;border-radius:50%;font-size:11px;font-weight:600;line-height:1.2;color:var(--primary-text-color,#222);background:color-mix(in srgb,var(--green) 28%,var(--card-background-color,#fff))}.view-sub-number.preview{background:var(--disabled-text-color,#777);color:white}
     .view-sub-number.named{width:auto;height:auto;min-height:26px;max-width:100%;box-sizing:border-box;border-radius:6px;padding:5px 8px;flex-shrink:1;overflow-wrap:anywhere}
@@ -2374,7 +3418,7 @@ var SchedulingManagerCard = class extends i4 {
     .timeline-region{min-width:0;padding:8px 8px 0}.empty{font-size:25px;font-weight:bold;text-align:center;color:var(--secondary-text-color,#777);padding:25px}.tools,.days{display:flex;gap:6px;flex-wrap:wrap}.days button{padding:6px 9px}.hint{font-size:12px;color:var(--secondary-text-color,#666);line-height:1.5;margin:10px 14px}.error{margin:12px;color:var(--error-color,#b71936);overflow-wrap:anywhere}.validation{font-size:14px}
     .add-band{margin-bottom:8px}.sub-selector{font:inherit;min-height:44px;min-width:64px;max-width:220px;padding:6px 8px;border:1px solid var(--divider-color,#777);border-radius:7px;background:var(--secondary-background-color,#eee);color:var(--primary-text-color,#222)}
     .sub-name{display:block;font-size:12px;margin:8px 0;max-width:300px}.sub-name input{display:block;box-sizing:border-box;width:100%;margin-top:4px;padding:8px;border:1px solid var(--divider-color,#777);border-radius:6px;background:var(--secondary-background-color,#eee);color:var(--primary-text-color,#222)}
-    .backdrop{position:fixed;inset:0;z-index:1000;background:#0007;display:flex;align-items:center;justify-content:center;padding:12px}.dialog{background:var(--card-background-color,#fff);color:var(--primary-text-color,#222);border-radius:12px;padding:16px;box-sizing:border-box;max-width:320px;width:100%;max-height:85dvh;overflow:auto}.dialog.popup-band{max-width:300px;padding-bottom:20px}.dialog.popup-temperature,.dialog.popup-state,.dialog.popup-subs{max-width:280px}.dialog.popup-entities{max-width:380px}.dialog label{display:block;margin:10px 0}.dialog input,.dialog select{font:inherit;display:block;box-sizing:border-box;width:100%;padding:10px;background:var(--secondary-background-color,#eee);color:inherit;border:1px solid var(--divider-color,#777);border-radius:6px}.choices{display:flex;flex-direction:column;gap:6px;max-height:240px;overflow:auto}.choices button{text-align:left}.dialog p{font-size:14px;line-height:1.5}.band-times{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.dialog .band-help{margin:8px 0 20px}.popup-actions{display:flex;gap:8px;align-items:center;justify-content:space-between}.popup-trash{min-width:44px;min-height:44px;color:var(--error-color,#b71936);margin-left:auto;padding:8px}
+    .backdrop{position:fixed;inset:0;z-index:1000;background:#0007;display:flex;align-items:center;justify-content:center;padding:12px}.dialog{background:var(--card-background-color,#fff);color:var(--primary-text-color,#222);border-radius:12px;padding:16px;box-sizing:border-box;max-width:320px;width:100%;max-height:85dvh;overflow:auto}.dialog.popup-temperature,.dialog.popup-state,.dialog.popup-subs{max-width:280px}.dialog.popup-entities{max-width:380px}.dialog label{display:block;margin:10px 0}.dialog input,.dialog select{font:inherit;display:block;box-sizing:border-box;width:100%;padding:10px;background:var(--secondary-background-color,#eee);color:inherit;border:1px solid var(--divider-color,#777);border-radius:6px}.choices{display:flex;flex-direction:column;gap:6px;max-height:240px;overflow:auto}.choices button{text-align:left}.dialog p{font-size:14px;line-height:1.5}.band-times{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.dialog .band-help{margin:8px 0 20px}.popup-actions{display:flex;gap:8px;align-items:center;justify-content:space-between}.popup-trash{min-width:44px;min-height:44px;color:var(--error-color,#b71936);margin-left:auto;padding:8px}
     .filter-options{border:1px solid var(--divider-color,#777);border-radius:7px;max-height:260px;overflow:auto;padding:8px 12px}.dialog .filter-check{display:flex;align-items:center;gap:10px;min-height:36px;margin:4px 0;cursor:pointer}.dialog .filter-check input{display:inline-block;width:18px;height:18px;flex:0 0 18px;margin:0;padding:0;accent-color:var(--primary-color,#03a9f4)}
     .dialog .away-choice{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--divider-color,#777);border-radius:7px;cursor:pointer}.dialog .away-choice.chosen{border-color:var(--green);background:color-mix(in srgb,var(--green) 10%,var(--card-background-color,#fff))}.dialog .away-choice input{width:18px;height:18px;flex-shrink:0;margin:0;accent-color:var(--green)}.away-choice small{font-size:12px;margin-top:3px}.dialog .away-help{font-size:13px;line-height:1.4}.dialog .away-timezone{font-size:12px;color:var(--secondary-text-color,#777)}.away-off{margin:6px 0;background:var(--secondary-background-color,#eee)}
     .away-progress,.device-progress{font-size:13px;color:var(--secondary-text-color,#777)}.device-progress{margin:6px 12px}
@@ -2385,13 +3429,20 @@ var SchedulingManagerCard = class extends i4 {
     .fixed-time{display:flex;align-items:center;gap:3px}.dialog .fixed-time select{min-width:0;flex:1;padding:10px 3px;font-variant-numeric:tabular-nums}
     section.preview-open{z-index:4}.preview-selection{position:relative;display:grid;align-self:flex-start;min-width:0;max-width:100%}.preview-selection>.view-sub-number{grid-area:1/1;justify-self:start}.preview-size{grid-area:1/1;display:grid;visibility:hidden;pointer-events:none;min-width:26px;min-height:26px;box-sizing:border-box;max-width:100%;margin-left:4px;padding:5px 8px;font-size:11px;font-weight:600;line-height:1.2}.preview-size>span{grid-area:1/1;min-width:0;overflow-wrap:anywhere}.preview-options{position:absolute;z-index:5;top:calc(100% + 4px);left:4px;display:flex;flex-direction:column;gap:4px;margin:0;padding:5px;border:1px solid var(--divider-color,#777);border-radius:6px;background:var(--ha-card-background,var(--card-background-color,#fff));width:max-content;max-width:260px;max-height:120px;overflow:auto;box-sizing:border-box;box-shadow:0 3px 10px #0003}.preview-options button{text-align:left;font-size:11px;padding:6px 8px;overflow-wrap:anywhere;flex-shrink:0}.preview-options>span{font-size:11px;padding:6px}
      @media(max-width:850px){:host{--timeline-min-width:900px}section{grid-template-columns:1fr}.schedule-panel{border-bottom:1px solid var(--primary-text-color,#111)}.timeline-region{padding:8px;grid-column:1}.category-watermark{top:auto;bottom:116px;max-width:55%}.disabled-schedule .category-watermark{bottom:12px;max-width:40%}.disabled-label{top:52px;left:12px;right:50%;text-align:left}.empty.disabled-empty{height:68px}.header-heading{flex-basis:100%}header .header-space{display:none}.entity span{font-size:13px}.entity button{min-height:40px}.section-meta .tools button,header button{min-height:40px}.editing .entity button{min-height:44px}.editing .section-meta{padding-right:86px}.editing .timeline-region>.days{padding-right:0}}
-    @media(max-width:420px){header{padding:10px 8px 6px}.entities{gap:4px}.entity button{min-width:30px;padding:4px 2px}.entity .remove{min-width:28px}.name{font-size:20px}.days{gap:4px}.days button{padding:6px 8px}.edit-actions{gap:4px}.edit-actions button{font-size:10px;padding-inline:4px}}
+    @media(max-width:420px){header{padding:10px 8px 6px}.entities{gap:4px}.entity button{min-width:30px;padding:4px 2px}.entity .remove{min-width:28px}.name{font-size:20px}.days{gap:4px}.days button{padding:6px 8px}}
   `;
   }
 };
 if (!customElements.get("scheduling-manager-card")) customElements.define("scheduling-manager-card", SchedulingManagerCard);
 window.customCards = window.customCards ?? [];
-if (!window.customCards.some((card) => card.type === "scheduling-manager-card")) window.customCards.push({ type: "scheduling-manager-card", name: "Visual Scheduler", description: "Shared schedules with temperature and state editing." });
+if (!window.customCards.some((card) => card.type === "scheduling-manager-card")) window.customCards.push({
+  type: "scheduling-manager-card",
+  name: "Visual Scheduler",
+  get description() {
+    const hass = document.querySelector("home-assistant")?.hass;
+    return new Localizer(resolveLanguage(readPreference(hass?.user?.id), hass?.language)).t("description");
+  }
+});
 export {
   SchedulingManagerCard
 };

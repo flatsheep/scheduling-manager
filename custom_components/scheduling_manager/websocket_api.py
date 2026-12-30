@@ -13,8 +13,10 @@ from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN, SIGNAL
+from .capabilities import bound
 from .frontend import CARD_VERSION
 from .presentation import entity_locations
 from .runtime import get_manager
@@ -24,15 +26,27 @@ from .validation import Invalid
 
 def visible(manager: Manager, user: User) -> dict[str, Any]:
     """Return an independent payload filtered by the authenticated user's access."""
-    result = manager.public()
+    shared = getattr(manager, "broadcast", None)
+    if shared is not None and not shared:
+        shared["public"] = manager.public()
+        shared["locations"] = entity_locations(manager.hass, manager.model["entity_settings"])
+    result = dict(shared["public"]) if shared else manager.public()
+    if shared:
+        result["model"] = dict(result["model"])
     model = result["model"]
     allowed = {
         key
         for key, setting in model["entity_settings"].items()
         if user.permissions.check_entity(setting["entity_id"], POLICY_READ)
+        and (user.is_admin or bound(manager.hass, setting))
     }
     model["entity_settings"] = {key: value for key, value in model["entity_settings"].items() if key in allowed}
-    for section in model["schedules"]:
+    filter_members = (
+        not shared or len(allowed) != len(manager.model["entity_settings"]) or bool(result["one_off_status"])
+    )
+    if shared and filter_members:
+        model["schedules"] = deepcopy(model["schedules"])
+    for section in model["schedules"] if filter_members else ():
         section["entities"] = [member for member in section["entities"] if member["entity_key"] in allowed]
         for sub in section["sub_schedules"]:
             for band in sub["bands"]:
@@ -47,13 +61,18 @@ def visible(manager: Manager, user: User) -> dict[str, Any]:
     result["one_off_status"] = {key: value for key, value in result["one_off_status"].items() if key in visible_bands}
     result["active_schedules"] = {key: value for key, value in result["active_schedules"].items() if key in visible_ids}
     result["activation_until"] = {key: value for key, value in result["activation_until"].items() if key in visible_ids}
-    result["locations"] = entity_locations(manager.hass, model["entity_settings"])
+    result["locations"] = (
+        {key: location for key, location in shared["locations"].items() if key in allowed}
+        if shared
+        else entity_locations(manager.hass, model["entity_settings"])
+    )
     pending = manager.snapshot["runtime"]["pending"]
     visible_pending = {
         key
         for key, command in pending.items()
         if (
             user.permissions.check_entity(removed["entity_id"], POLICY_READ)
+            and (user.is_admin or bound(manager.hass, removed))
             if (removed := command.get("removed_setting"))
             else key in allowed
         )
@@ -81,6 +100,16 @@ def _card_payload(manager: Manager, user: User) -> dict[str, Any]:
     model = manager.model
     visible_ids = {section["id"] for section in result["model"]["schedules"]}
     result["card_version"] = CARD_VERSION
+    if user.is_admin:
+        registry = er.async_get(manager.hass)
+        result["replacements"] = {
+            key: current.id
+            for key, setting in result["model"]["entity_settings"].items()
+            if setting.get("registry_id")
+            and (current := registry.async_get(setting["entity_id"]))
+            and current.id != setting["registry_id"]
+            and registry.async_get(setting["registry_id"]) is None
+        }
     result["activation_allowed"] = [
         section["id"]
         for section in model["schedules"]
@@ -89,12 +118,32 @@ def _card_payload(manager: Manager, user: User) -> dict[str, Any]:
         and (
             user.is_admin
             or all(
-                _can_control(user, model["entity_settings"][member["entity_key"]]["entity_id"])
+                bound(manager.hass, model["entity_settings"][member["entity_key"]])
+                and _can_control(user, model["entity_settings"][member["entity_key"]]["entity_id"])
                 for member in section["entities"]
             )
         )
     ]
     return result
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/set_settings",
+        vol.Required("expected_revision"): vol.All(int, vol.Range(min=0)),
+        vol.Required("enforcement"): vol.In(["flexible", "strict"]),
+        vol.Required("recovery"): vol.In(["enabled", "disabled"]),
+    }
+)
+@websocket_api.async_response
+async def settings(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Save both global defaults under a single revision guard."""
+    await mutation(
+        hass,
+        connection,
+        msg,
+        lambda manager: manager.set_settings(msg["expected_revision"], msg["enforcement"], msg["recovery"]),
+    )
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/get"})
@@ -122,6 +171,7 @@ async def capabilities(hass: HomeAssistant, connection: ActiveConnection, msg: d
             deepcopy(cap)
             for eid, cap in manager.capabilities().items()
             if connection.user.permissions.check_entity(eid, POLICY_READ)
+            and (connection.user.is_admin or bound(hass, cap))
         ],
     )
 
@@ -164,8 +214,8 @@ async def mutation(
     except Invalid as err:
         code = {"revision": "conflict", "schedule_active": "schedule_active"}.get(err.path, "validation")
         connection.send_error(msg["id"], code, str(err))
-    except Exception as err:
-        connection.send_error(msg["id"], "operation_failed", str(err))
+    except Exception:
+        connection.send_error(msg["id"], "operation_failed", "Operation failed")
     else:
         connection.send_result(msg["id"], _card_payload(manager, connection.user))
 
@@ -291,7 +341,37 @@ async def activation(hass: HomeAssistant, connection: ActiveConnection, msg: dic
     )
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/rebind",
+        vol.Required("expected_revision"): vol.All(int, vol.Range(min=0)),
+        vol.Required("entity_key"): str,
+        vol.Required("replacement_id"): str,
+    }
+)
+@websocket_api.async_response
+async def rebind(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Confirm a replacement seen by the administrator in this revision."""
+    await mutation(
+        hass,
+        connection,
+        msg,
+        lambda manager: manager.rebind(msg["expected_revision"], msg["entity_key"], msg["replacement_id"]),
+    )
+
+
 def register(hass: HomeAssistant) -> None:
     """Register domain handlers once in async_setup, before any entry runtime."""
-    for handler in (get, capabilities, subscribe, save, away, section_enabled, enable_band, activation):
+    for handler in (
+        get,
+        capabilities,
+        subscribe,
+        save,
+        away,
+        section_enabled,
+        enable_band,
+        activation,
+        settings,
+        rebind,
+    ):
         websocket_api.async_register_command(hass, handler)

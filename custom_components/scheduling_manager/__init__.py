@@ -2,8 +2,9 @@
 
 from json import JSONDecodeError
 
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import Platform, __version__
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers import config_validation as cv
@@ -38,6 +39,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ScheduleConfigEntry) -> 
             translation_key="unsupported_version",
         )
     manager = Manager(hass)
+    manager.ready = False
     try:
         migrating = await async_prepare(hass, entry)
         await manager.start()
@@ -53,12 +55,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ScheduleConfigEntry) -> 
             is_persistent=True,
             severity=ir.IssueSeverity.ERROR,
             translation_key="invalid_storage",
-            translation_placeholders={"error": str(err)},
+            translation_placeholders={"error": type(err).__name__},
         )
         raise ConfigEntryError(
             translation_domain=DOMAIN,
             translation_key="invalid_storage",
-            translation_placeholders={"error": str(err)},
+            translation_placeholders={"error": type(err).__name__},
         ) from err
     except OSError as err:
         await manager.stop()
@@ -76,11 +78,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ScheduleConfigEntry) -> 
             await async_finish(hass, entry, manager)
         register_card(hass)
     except BaseException:
-        if migrating:
+        try:
             await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-        await manager.stop()
-        del entry.runtime_data
+        finally:
+            await manager.stop()
+            del entry.runtime_data
         raise
+
+    @callback
+    def changed() -> None:
+        manager.ready = entry.state is ConfigEntryState.LOADED
+        if manager.ready and not manager.closed:
+            hass.async_create_task(manager.recover())
+
+    entry.async_on_unload(entry.async_on_state_change(changed))
     ir.async_delete_issue(hass, DOMAIN, "invalid_storage")
     manager._notify()
     return True
@@ -94,3 +105,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ScheduleConfigEntry) ->
     unregister_card(hass)
     del entry.runtime_data
     return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ScheduleConfigEntry) -> None:
+    """Retain the durable journal; retire entry-scoped repair notices."""
+    for issue in ("invalid_storage", "migration_restart"):
+        ir.async_delete_issue(hass, DOMAIN, issue)

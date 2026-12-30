@@ -82,9 +82,36 @@ def temperature(value, cap, path="temperature"):
     return float(decimal)
 
 
+POLICIES: dict[str, tuple[str, ...]] = {"enforcement": ("flexible", "strict"), "recovery": ("enabled", "disabled")}
+
+
+def validate_policy(obj, path="model"):
+    for field, choices in POLICIES.items():
+        if path == "model":
+            obj.setdefault(field, choices[0])
+        else:
+            choices = (*choices, "inherit")
+            obj.setdefault(field, "inherit")
+        require(obj[field] in choices, f"{path}.{field}", f"Choose one of: {', '.join(choices)}")
+
+
+def policy(field, model, section, band):
+    for obj in (band, section, model):
+        if obj.get(field, "inherit") != "inherit":
+            return obj[field]
+    return POLICIES[field][0]
+
+
+def retain(record, fields):
+    for key in record.keys() - set(fields.split()):
+        del record[key]
+
+
 def validate(model, capabilities):
     """Return canonical configuration. IDs are globally unique within their type."""
     result = deepcopy(model)
+    retain(result, "revision away away_until enforcement recovery entity_settings schedules")
+    validate_policy(result)
     require(type(result.get("away")) is bool, "away", "Expected boolean")
     deadline = result.get("away_until")
     if deadline is not None:
@@ -107,6 +134,9 @@ def validate(model, capabilities):
     for key, setting in settings.items():
         identifier(key, "entity_settings.key")
         require(isinstance(setting, dict), key, "Expected entity settings")
+        retain(setting, "entity_id registry_id setback")
+        if isinstance(setting.get("setback"), dict):
+            retain(setting["setback"], "unit value")
         eid = setting.get("entity_id", "")
         require(isinstance(eid, str) and "." in eid and eid not in entity_ids, key, "Invalid or duplicate entity")
         entity_ids.add(eid)
@@ -123,7 +153,9 @@ def validate(model, capabilities):
             require(capabilities.get(eid, {}).get("supported"), key, "Entity has no supported state-setting action")
             setting.pop("setback", None)
     for index, section in enumerate(schedules):
+        retain(section, "id name enabled away_enabled category display_order enforcement recovery activate_now entities sub_schedules")
         path = f"schedules[{index}]"
+        validate_policy(section, path)
         require(type(section.get("enabled", True)) is bool, path + ".enabled", "Expected boolean")
         section["enabled"] = section.get("enabled", True)
         require(type(section.get("away_enabled", True)) is bool, path + ".away_enabled", "Expected boolean")
@@ -147,12 +179,17 @@ def validate(model, capabilities):
         require(isinstance(members, list) and bool(members), path + ".entities", "Add at least one writable entity")
         keys = set()
         for member in members:
+            retain(member, "entity_key target setback setback_shared start_state end_state start_unit end_unit")
+            for field in ("target", "setback"):
+                if isinstance(member.get(field), dict):
+                    retain(member[field], "unit value")
             key = member.get("entity_key")
             require(isinstance(key, str) and key in settings and key not in keys, path + ".entities", "Unknown or duplicate entity")
             keys.add(key)
             used.add(key)
             eid = settings[key]["entity_id"]
             if eid.startswith("climate."):
+                retain(member, "entity_key target setback setback_shared")
                 temperature(member.get("target"), capabilities.get(eid), path + ".target")
                 require(type(member.get("setback_shared", False)) is bool, path + ".setback_shared", "Expected boolean")
                 member["setback_shared"] = member.get("setback_shared", False)
@@ -175,6 +212,7 @@ def validate(model, capabilities):
         require(isinstance(subs, list) and 1 <= len(subs) <= 7, path, "Use one to seven sub-schedules")
         days: set[int] = set()
         for si, sub in enumerate(subs):
+            retain(sub, "id name enabled disabled_until days bands")
             sp = f"{path}.sub_schedules[{si}]"
             require(type(sub.get("enabled", True)) is bool, sp + ".enabled", "Expected boolean")
             if sub.get("disabled_until") is not None:
@@ -202,10 +240,12 @@ def validate(model, capabilities):
             require(all(isinstance(b, dict) and type(b.get("start_minute")) is int for b in bands), sp + ".bands", "Invalid bands")
             previous = 0
             for band in sorted(bands, key=lambda b: b.get("start_minute", -1)):
+                retain(band, "id start_minute end_minute start_dynamic end_dynamic enabled disabled_until enforcement recovery one_off one_off_run one_off_after one_off_partial")
                 identifier(band.get("id"), sp + ".band.id")
                 require(band["id"] not in seen, sp, "Duplicate ID")
                 seen.add(band["id"])
                 bp = sp + ".band"
+                validate_policy(band, bp)
                 require(type(band.get("one_off", False)) is bool, bp + ".one_off", "Expected boolean")
                 if band.get("one_off"):
                     require(band.get("enabled", True) is True and band.get("disabled_until") is None,

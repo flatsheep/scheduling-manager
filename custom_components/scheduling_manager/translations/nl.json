@@ -1,0 +1,78 @@
+{
+  "config": {
+    "step": {"user": {
+      "title": "Visual Scheduler",
+      "description": "Stel een gedeelde, lokale schemabeheerder in. Bestaande schema’s uit versie 1.x worden overgezet zodra je de configuratie bevestigt. Stel de schema’s in via de bijbehorende dashboardkaart."
+    }},
+    "abort": {
+      "already_configured": "Er wordt maar één schemabeheerder ondersteund.",
+      "multiple_legacy_entries": "Er zijn meerdere schemabeheerders van versie 1.x. Los de dubbele configuraties op voordat je begint met de migratie."
+    }
+  },
+  "entity": {
+    "switch": {
+      "away": {"name": "Afwezig", "state_attributes": {"away_until": {"name": "Afwezig tot"}}},
+      "disabled": {"name": "Uitgeschakeld", "state_attributes": {
+        "path": {"name": "Bedieningspad"}, "immutable_path": {"name": "Vast bedieningspad"},
+        "schedule_name": {"name": "Schema"}, "sub_schedule_name": {"name": "Deelschema"},
+        "disabled_until": {"name": "Uitgeschakeld tot"}, "own_disabled": {"name": "Rechtstreeks uitgeschakeld"},
+        "parent_disabled": {"name": "Uitgeschakeld door bovenliggend schema"}, "suspended_by_away": {"name": "Onderbroken wegens afwezigheid"},
+        "kind": {"name": "Type bediening", "state": {"schedule": "Schema", "sub_schedule": "Deelschema"}}
+      }},
+      "disabled_band": {
+        "name": "Tijdvak van {start} tot {stop} uitgeschakeld",
+        "state_attributes": {
+          "path": {"name": "Bedieningspad"}, "immutable_path": {"name": "Vast bedieningspad"}, "legacy_paths": {"name": "Oude paden"},
+          "schedule_name": {"name": "Schema"}, "sub_schedule_name": {"name": "Deelschema"},
+          "disabled_until": {"name": "Uitgeschakeld tot"}, "own_disabled": {"name": "Rechtstreeks uitgeschakeld"},
+          "parent_disabled": {"name": "Uitgeschakeld door bovenliggend schema"}, "suspended_by_away": {"name": "Onderbroken wegens afwezigheid"},
+          "schedule_disabled": {"name": "Schema uitgeschakeld"}, "sub_schedule_disabled": {"name": "Deelschema uitgeschakeld"},
+          "kind": {"name": "Type bediening", "state": {"band": "Tijdvak"}},
+          "start": {"name": "Start", "state": {"sunrise": "Zonsopkomst", "sunset": "Zonsondergang", "dawn": "Dageraad", "dusk": "Avondschemering", "noon": "Zonnemiddag", "midnight": "Zonnemiddernacht"}},
+          "stop": {"name": "Stop", "state": {"sunrise": "Zonsopkomst", "sunset": "Zonsondergang", "dawn": "Dageraad", "dusk": "Avondschemering", "noon": "Zonnemiddag", "midnight": "Zonnemiddernacht"}}
+        }
+      }
+    },
+    "binary_sensor": {"active": {"name": "Actief", "state_attributes": {
+      "name": {"name": "Schema"}, "category": {"name": "Categorie"}, "enabled": {"name": "Ingeschakeld"},
+      "away_enabled": {"name": "Afwezigheid meenemen"}, "suspended_by_away": {"name": "Onderbroken wegens afwezigheid"},
+      "members": {"name": "Entiteiten"}, "sub_schedules": {"name": "Deelschema’s"}, "next_transition": {"name": "Volgende actie"}
+    }}}
+  },
+  "services": {
+    "get_schedule": {
+      "name": "Schema’s ophalen",
+      "description": "Leest de huidige schemagegevens voor planningsadvies zonder schema’s of streefwaarden te wijzigen."
+    },
+    "get_disabled": {
+      "name": "Uitschakelstatus ophalen",
+      "description": "Geeft aan of een schema, deelschema of tijdvak is uitgeschakeld. Laat het pad leeg om de beschrijvende en vaste UUID-paden op te vragen.",
+      "fields": {"path": {"name": "Bedieningspad", "description": "Het uit te lezen schedule_manager-pad."}}
+    },
+    "set_disabled": {
+      "name": "Uitschakelstatus instellen",
+      "description": "Schakelt een schema, deelschema of tijdvak uit of in via het beschrijvende pad of het vaste UUID-pad.",
+      "fields": {
+        "path": {"name": "Bedieningspad", "description": "Het te wijzigen schedule_manager-pad."},
+        "disabled": {"name": "Uitgeschakeld", "description": "Waar schakelt de bediening permanent uit. Onwaar heft een tijdelijke uitschakeling op en schakelt de bediening in."}
+      }
+    }
+  },
+  "exceptions": {
+    "not_loaded": {"message": "Stel eerst Visual Scheduler in."},
+    "unsupported_version": {"message": "Visual Scheduler vereist Home Assistant 2026.7 of nieuwer."},
+    "invalid_storage": {"message": "De opgeslagen schema’s kunnen niet worden geladen: {error}. Het oorspronkelijke bestand is behouden. Bekijk de reparatiemelding van Visual Scheduler."},
+    "storage_unavailable": {"message": "De opslag van Visual Scheduler is tijdelijk niet beschikbaar. Controleer de schijfruimte en bestandsrechten en probeer het opnieuw."},
+    "invalid_action": {"message": "De actie van Visual Scheduler kon niet worden voltooid: {error}."}
+  },
+  "issues": {
+    "migration_restart": {
+      "title": "Herstart om de migratie van Visual Scheduler te voltooien",
+      "description": "Je schema’s worden nu door Visual Scheduler uitgevoerd. Herstart Home Assistant nog één keer om de overgezette entiteits- en apparaatregisters op te slaan en de gestopte configuratie van versie 1.x en de oude schemaopslag veilig te verwijderen. Verwijder geen van beide integraties of hun gegevens handmatig. Deze melding verdwijnt automatisch na de herstart ter controle."
+    },
+    "invalid_storage": {
+      "title": "Visual Scheduler kan de opgeslagen schema’s niet laden",
+      "description": "De schemagegevens zijn ongeldig of hebben een niet-ondersteunde indeling: {error}. Het oorspronkelijke bestand `.storage/scheduling_manager` is niet vervangen. Herstel een werkende back-up van Home Assistant en laad de integratie opnieuw. Verwijder het oorspronkelijke bestand niet om deze melding te wissen, want dan gaan je opgeslagen schema’s verloren. De melding verdwijnt zodra de configuratie is voltooid."
+    }
+  }
+}

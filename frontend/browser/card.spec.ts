@@ -198,9 +198,9 @@ test('timed sub-schedule status appears below visible view days and Enable remai
   expect(await page.evaluate(()=>(window as any).mock.saved.model.schedules[0].sub_schedules[0].enabled)).toBe(false);
 });
 test('new draft validates, edits, saves and Cancel does no write',async({page})=>{
-  await page.getByRole('button',{name:'＋ Schedule',exact:true}).click();await page.getByRole('textbox',{name:'Schedule name'}).fill('Office heating');await page.getByRole('button',{name:'Apply',exact:true}).click();
+  await page.getByRole('button',{name:'＋ Schedule',exact:true}).click();await page.getByRole('textbox',{name:'Schedule name'}).fill('Office heating');await page.getByRole('button',{name:'Add',exact:true}).click();
   await expect(page.getByRole('button',{name:'Save',exact:true})).toBeDisabled();expect(await page.evaluate(()=>(window as any).mock.writes.length)).toBe(0);
-  await page.getByRole('button',{name:'＋ Entity',exact:true}).click();await page.getByRole('textbox',{name:'Search entities'}).fill('Office');await page.getByRole('button',{name:/Office climate.office/}).click();await page.getByRole('button',{name:'Apply',exact:true}).click();
+  await page.getByRole('textbox',{name:'Search entities'}).fill('Office');await page.getByRole('button',{name:/Office climate.office/}).click();await page.getByRole('button',{name:'Add',exact:true}).click();
   await page.getByRole('button',{name:'MON',exact:true}).click();await page.getByRole('button',{name:'＋ Add time band'}).click();await setTime(page,'Start','12:00');await setTime(page,'End','13:00');await page.getByRole('button',{name:'Apply',exact:true}).click();
   await page.getByRole('button',{name:'Save',exact:true}).click();await expect(page.getByRole('button',{name:'Edit Office heating'})).toBeVisible();
   await page.getByRole('button',{name:'Edit Office heating'}).click();await page.getByRole('button',{name:'Cancel',exact:true}).click();await page.getByRole('button',{name:'Yes',exact:true}).click();expect(await page.evaluate(()=>(window as any).mock.writes.length)).toBe(1);
@@ -412,7 +412,7 @@ test('Disable and Enable are immediate per-section operations shared across clie
 test('HA theme colours, simplified labels and vertical marker time labels',async({page})=>{
   await page.evaluate(()=>{const card=document.querySelector('scheduling-manager-card') as HTMLElement;card.style.setProperty('--app-header-background-color','#55294e');card.style.setProperty('--app-header-text-color','#ffe0f0');});
   await expect(page.locator('scheduling-manager-card header')).toHaveCSS('background-color','rgb(85, 41, 78)');await expect(page.locator('.day-box')).toHaveCSS('text-align','center');
-  await expect(page.getByText(/Europe\/London/)).toHaveCount(0);await expect(page.getByText(/Saved schedules run/)).toHaveCount(0);await expect(page.getByRole('button',{name:'Edit Schedule 1',exact:true}).locator('ha-icon')).toHaveAttribute('icon','mdi:cog');
+  await expect(page.getByText(/Europe\/London/)).toHaveCount(0);await expect(page.getByText(/Saved schedules run/)).toHaveCount(0);await expect(page.getByRole('button',{name:'Edit Schedule 1',exact:true}).locator('ha-icon')).toHaveAttribute('icon','mdi:pencil');
   const timeline=page.locator('hsm-timeline').first();await expect(page.locator('.shared-time-label')).toHaveText('11:00');await expect(page.locator('.shared-time-label')).toHaveCSS('border-radius','8px');
   await expect(page.locator('.shared-time-label')).toHaveCSS('font-size','16px');await expect(page.locator('.shared-time-line')).toHaveCSS('width','3.5px');
   expect(await timeline.locator('.marker text').first().getAttribute('transform')).toContain('rotate(-90');
@@ -464,17 +464,17 @@ test('writable entities use independently editable start/end state choices',asyn
   await page.getByRole('textbox',{name:'Search entities'}).fill('sensor');await expect(page.locator('.choices button')).toHaveCount(0);
   await page.getByRole('textbox',{name:'Search entities'}).fill('Hall Light');await page.getByRole('button',{name:/Hall Light light.hall/}).click();
   await expect(page.getByRole('combobox',{name:'Start state',exact:true})).toHaveValue('off');await expect(page.getByRole('combobox',{name:'Stop state',exact:true})).toHaveValue('off');
-  await page.getByRole('combobox',{name:'Start state',exact:true}).selectOption('off');await page.getByRole('combobox',{name:'Stop state',exact:true}).selectOption('on');await page.getByRole('button',{name:'Apply',exact:true}).click();
+  await page.getByRole('combobox',{name:'Start state',exact:true}).selectOption('off');await page.getByRole('combobox',{name:'Stop state',exact:true}).selectOption('on');await page.getByRole('button',{name:'Add',exact:true}).click();
   await expect(page.getByRole('button',{name:'Start state for Hall Light',exact:true})).toHaveText('OFF');await expect(page.getByRole('button',{name:'Stop state for Hall Light',exact:true})).toHaveText('ON');
   await page.getByRole('button',{name:'Start state for Hall Light',exact:true}).click();await page.getByRole('combobox',{name:'Start state',exact:true}).selectOption('on');await page.getByRole('button',{name:'Apply',exact:true}).click();
   await page.getByRole('button',{name:'Save',exact:true}).click();const saved=await page.evaluate(()=>(window as any).mock.saved.model);const key=Object.keys(saved.entity_settings).find(k=>saved.entity_settings[k].entity_id==='light.hall')!;
   expect(saved.schedules[0].entities.find((m:any)=>m.entity_key===key)).toMatchObject({start_state:'on',end_state:'on'});expect(saved.entity_settings[key]).not.toHaveProperty('setback');
-  await page.getByRole('button',{name:'Edit Schedule 2',exact:true}).click();await page.getByRole('button',{name:'＋ Entity',exact:true}).click();await page.getByRole('textbox',{name:'Search entities'}).fill('Hall Light');await page.getByRole('button',{name:/Hall Light light.hall/}).click();await page.getByRole('combobox',{name:'Start state',exact:true}).selectOption('off');await page.getByRole('combobox',{name:'Stop state',exact:true}).selectOption('off');await page.getByRole('button',{name:'Apply',exact:true}).click();await page.getByRole('button',{name:'Save',exact:true}).click();
+  await page.getByRole('button',{name:'Edit Schedule 2',exact:true}).click();await page.getByRole('button',{name:'＋ Entity',exact:true}).click();await page.getByRole('textbox',{name:'Search entities'}).fill('Hall Light');await page.getByRole('button',{name:/Hall Light light.hall/}).click();await page.getByRole('combobox',{name:'Start state',exact:true}).selectOption('off');await page.getByRole('combobox',{name:'Stop state',exact:true}).selectOption('off');await page.getByRole('button',{name:'Add',exact:true}).click();await page.getByRole('button',{name:'Save',exact:true}).click();
   const state=await page.evaluate(()=>(window as any).mock.saved.model);expect(state.schedules[0].entities.find((m:any)=>m.entity_key===key).end_state).toBe('on');expect(state.schedules[1].entities.find((m:any)=>m.entity_key===key).end_state).toBe('off');
 });
 test('multi-state selectors and Away participation follow Save/Cancel semantics',async({page})=>{
   await page.getByRole('button',{name:'Edit Schedule 1',exact:true}).click();await page.getByRole('button',{name:'Schedule Away participation',exact:true}).click();await expect(page.getByRole('button',{name:'Schedule Away participation',exact:true})).toHaveText('Away excluded');
-  await page.getByRole('button',{name:'＋ Entity',exact:true}).click();await page.getByRole('textbox',{name:'Search entities'}).fill('Scene selector');await page.getByRole('button',{name:/Scene selector select.scene/}).click();await page.getByRole('combobox',{name:'Start state',exact:true}).selectOption('Focus');await page.getByRole('combobox',{name:'Stop state',exact:true}).selectOption('Relax');await page.getByRole('button',{name:'Apply',exact:true}).click();
+  await page.getByRole('button',{name:'＋ Entity',exact:true}).click();await page.getByRole('textbox',{name:'Search entities'}).fill('Scene selector');await page.getByRole('button',{name:/Scene selector select.scene/}).click();await page.getByRole('combobox',{name:'Start state',exact:true}).selectOption('Focus');await page.getByRole('combobox',{name:'Stop state',exact:true}).selectOption('Relax');await page.getByRole('button',{name:'Add',exact:true}).click();
   expect(await page.evaluate(()=>(window as any).mock.writes.length)).toBe(0);await page.getByRole('button',{name:'Save',exact:true}).click();
   await enableAway(page);await expect(page.locator('section[aria-label="Schedule 1"] hsm-timeline')).toBeVisible();await expect(page.locator('section[aria-label="Schedule 2"] .empty')).toHaveText('Away');
   await page.getByRole('button',{name:'Edit Schedule 1',exact:true}).click();await page.getByRole('button',{name:'Schedule Away participation',exact:true}).click();await page.getByRole('button',{name:'Cancel',exact:true}).click();await page.getByRole('button',{name:'Yes',exact:true}).click();expect(await page.evaluate(()=>(window as any).mock.saved.model.schedules[0].away_enabled)).toBe(false);
@@ -482,9 +482,9 @@ test('multi-state selectors and Away participation follow Save/Cancel semantics'
 });
 test('numeric, text and date/time values use entity-specific editors',async({page})=>{
   await page.getByRole('button',{name:'Edit Schedule 1',exact:true}).click();
-  await page.getByRole('button',{name:'＋ Entity',exact:true}).click();await page.getByRole('textbox',{name:'Search entities'}).fill('Level');await page.getByRole('button',{name:/Level number.level/}).click();await page.getByRole('spinbutton',{name:'Start state',exact:true}).fill('35');await page.getByRole('spinbutton',{name:'Stop state',exact:true}).fill('10');await page.getByRole('button',{name:'Apply',exact:true}).click();
-  await page.getByRole('button',{name:'＋ Entity',exact:true}).click();await page.getByRole('textbox',{name:'Search entities'}).fill('Message');await page.getByRole('button',{name:/Message text.message/}).click();await expect(page.getByRole('textbox',{name:'Start state',exact:true})).toHaveValue('Morning scene');await page.getByRole('textbox',{name:'Stop state',exact:true}).fill('');await page.getByRole('button',{name:'Apply',exact:true}).click();
-  await page.getByRole('button',{name:'＋ Entity',exact:true}).click();await page.getByRole('textbox',{name:'Search entities'}).fill('Reminder');await page.getByRole('button',{name:/Reminder datetime.reminder/}).click();await expect(page.getByLabel('Start state',{exact:true})).toHaveValue('2026-07-06T11:00:30');await expect(page.getByLabel('Start state',{exact:true})).toHaveAttribute('step','1');await page.getByRole('button',{name:'Apply',exact:true}).click();
+  await page.getByRole('button',{name:'＋ Entity',exact:true}).click();await page.getByRole('textbox',{name:'Search entities'}).fill('Level');await page.getByRole('button',{name:/Level number.level/}).click();await page.getByRole('spinbutton',{name:'Start state',exact:true}).fill('35');await page.getByRole('spinbutton',{name:'Stop state',exact:true}).fill('10');await page.getByRole('button',{name:'Add',exact:true}).click();
+  await page.getByRole('button',{name:'＋ Entity',exact:true}).click();await page.getByRole('textbox',{name:'Search entities'}).fill('Message');await page.getByRole('button',{name:/Message text.message/}).click();await expect(page.getByRole('textbox',{name:'Start state',exact:true})).toHaveValue('Morning scene');await page.getByRole('textbox',{name:'Stop state',exact:true}).fill('');await page.getByRole('button',{name:'Add',exact:true}).click();
+  await page.getByRole('button',{name:'＋ Entity',exact:true}).click();await page.getByRole('textbox',{name:'Search entities'}).fill('Reminder');await page.getByRole('button',{name:/Reminder datetime.reminder/}).click();await expect(page.getByLabel('Start state',{exact:true})).toHaveValue('2026-07-06T11:00:30');await expect(page.getByLabel('Start state',{exact:true})).toHaveAttribute('step','1');await page.getByRole('button',{name:'Add',exact:true}).click();
   await page.getByRole('button',{name:'Save',exact:true}).click();const saved=await page.evaluate(()=>(window as any).mock.saved.model);const lookup=(eid:string)=>{const key=Object.keys(saved.entity_settings).find(k=>saved.entity_settings[k].entity_id===eid);return saved.schedules[0].entities.find((m:any)=>m.entity_key===key);};
   expect(lookup('number.level')).toMatchObject({start_state:35,end_state:10});expect(lookup('text.message')).toMatchObject({start_state:'Morning scene',end_state:''});expect(lookup('datetime.reminder').start_state).toBe('2026-07-06T10:00:30+00:00');
 });
@@ -514,7 +514,7 @@ test('view-mode overlapping markers can be selected without altering saved value
 });
 test('entity rows present orange start/target first and blue end/setback last',async({page})=>{
   const row=page.locator('section[aria-label="Schedule 1"] .entity').first();await expect(row.locator('button').first()).toHaveClass('target');await expect(row.locator('button').nth(1)).toHaveClass('setback');
-  await page.getByRole('button',{name:'Edit Schedule 1',exact:true}).click();await page.getByRole('button',{name:'＋ Entity',exact:true}).click();await page.getByRole('textbox',{name:'Search entities'}).fill('Hall Light');await page.getByRole('button',{name:/Hall Light light.hall/}).click();await page.getByRole('combobox',{name:'Start state',exact:true}).selectOption('on');await page.getByRole('combobox',{name:'Stop state',exact:true}).selectOption('off');await page.getByRole('button',{name:'Apply',exact:true}).click();
+  await page.getByRole('button',{name:'Edit Schedule 1',exact:true}).click();await page.getByRole('button',{name:'＋ Entity',exact:true}).click();await page.getByRole('textbox',{name:'Search entities'}).fill('Hall Light');await page.getByRole('button',{name:/Hall Light light.hall/}).click();await page.getByRole('combobox',{name:'Start state',exact:true}).selectOption('on');await page.getByRole('combobox',{name:'Stop state',exact:true}).selectOption('off');await page.getByRole('button',{name:'Add',exact:true}).click();
   const stateRow=page.locator('.editing .entity').last();await expect(stateRow.locator('button').first()).toHaveText('ON');await expect(stateRow.locator('button').first()).toHaveClass('target');await expect(stateRow.locator('button').nth(1)).toHaveText('OFF');await expect(stateRow.locator('button').nth(1)).toHaveClass('setback');
 });
 test('category creation and assignment commit on Save and unused categories disappear',async({page})=>{
@@ -527,7 +527,9 @@ test('category creation and assignment commit on Save and unused categories disa
 });
 test('category filtering and grouped order are local, watermark stays behind the timeline',async({page})=>{
   await page.evaluate(()=>{const m=(window as any).mock;m.saved.model.schedules[0].category='Heating';m.saved.model.schedules[1].category='Lighting';m.saved.model.schedules[2].category='Heating';m.notify();});
-  const headerButtons=page.locator('scheduling-manager-card header button');await expect(headerButtons).toHaveText(['Hide all','☷ Filter','＋ Schedule','Away']);
+  const headerButtons=page.locator('scheduling-manager-card header button');await expect(headerButtons).toHaveText(['Hide all','☷ Filter','＋ Schedule','Away','']);
+  await expect(headerButtons.last()).toHaveAccessibleName('Global settings');
+  await expect(headerButtons.last().locator('ha-icon')).toHaveAttribute('icon','mdi:cog');
   await expect(page.locator('.category-watermark').first()).toHaveCSS('pointer-events','none');await expect(page.locator('.category-watermark').first()).toHaveCSS('z-index','0');await expect(page.locator('.timeline-region').first()).toHaveCSS('z-index','2');
   await page.getByRole('button',{name:'Filter schedules'}).click();await page.getByRole('checkbox',{name:'Lighting',exact:true}).uncheck();await page.getByRole('button',{name:'Apply',exact:true}).click();expect(await page.locator('section').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')))).toEqual(['Schedule 1','Schedule 3']);
   await page.getByRole('button',{name:'Filter schedules'}).click();await page.getByRole('checkbox',{name:'Select all categories',exact:true}).check();await expect(page.getByRole('combobox',{name:'Sort schedules'})).toHaveCount(0);await page.getByRole('button',{name:'Apply',exact:true}).click();expect(await page.locator('section').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')))).toEqual(['Schedule 1','Schedule 3','Schedule 2']);
@@ -556,13 +558,16 @@ test('checkbox filters multi-select, cancel, clear/select all and turn the heade
   expect(await page.evaluate(()=>(window as any).mock.writes.length)).toBe(0);
   await button.click();await page.screenshot({path:'../artifacts/category-checkbox-filter.png',fullPage:true});
 });
-test('edit footer actions remain in one row at desktop and narrow phone widths',async({page})=>{
+test('edit footer keeps the settings sliders beside the longest manual duration on narrow panels',async({page})=>{
   await page.evaluate(()=>{const mock=(window as any).mock;mock.saved.model.schedules[0].activate_now=360;mock.notify();});
   await page.getByRole('button',{name:'Edit Schedule 1',exact:true}).click();
   for(const width of [1600,390,320]){
     await page.setViewportSize({width,height:1050});
-    const boxes=await page.locator('.editing .edit-actions button').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return{x:r.x,y:r.y,right:r.right};}));
-    expect(boxes).toHaveLength(3);expect(boxes.every(b=>Math.abs(b.y-boxes[0].y)<1)).toBe(true);expect(boxes[2].right).toBeLessThanOrEqual(width);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    const boxes=await page.locator('.editing .edit-actions button').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return{x:r.x,centre:r.y+r.height/2,right:r.right};}));
+    expect(boxes).toHaveLength(4);
+    expect(boxes.every(b=>Math.abs(b.centre-boxes[0].centre)<1)).toBe(true);
+    expect(boxes[3].x).toBeGreaterThan(boxes[2].right);
+    expect(boxes.every(b=>b.right<=width)).toBe(true);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   }
   await expect(page.locator('.editing .entity span').first()).toHaveCSS('font-size','11px');await page.screenshot({path:'../artifacts/compact-phone-edit.png',fullPage:true});
 });
@@ -649,7 +654,9 @@ test('reference edit layout keeps trash left of Cancel, paired memberships and b
   await expect(panel.locator('.section-meta .trash-icon')).toHaveCount(0);await expect(panel.locator('.edit-bottom .section-trash .trash-icon')).toHaveCount(1);await expect(panel.locator('.entity .trash-icon')).toHaveCount(4);
   const boxes=await panel.locator('.entity').evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return{x:r.x,y:r.y,bottom:r.bottom};}));expect(Math.abs(boxes[0].y-boxes[1].y)).toBeLessThan(1);expect(boxes[1].x).toBeGreaterThan(boxes[0].x);expect(Math.abs(boxes[2].y-boxes[3].y)).toBeLessThan(1);
   const header=(await panel.locator('.section-meta').boundingBox())!,footer=(await panel.locator('.edit-footer').boundingBox())!;expect(header.y+header.height).toBeLessThanOrEqual(boxes[0].y+1);expect(footer.y).toBeGreaterThanOrEqual(Math.max(...boxes.map(b=>b.bottom)));
-  await expect(panel.locator('.edit-actions button')).toHaveText(['＋ Entity','Away included','Manual Activation']);await expect(panel.locator('.edit-bottom .tools button')).toHaveText(['','Cancel','Save']);
+  await expect(panel.locator('.edit-actions button')).toHaveText(['＋ Entity','Away included','Manual Activation','']);
+  await expect(panel.locator('.edit-actions button').last()).toHaveAccessibleName('Schedule settings');
+  await expect(panel.locator('.edit-bottom .tools button')).toHaveText(['','Cancel','Save']);
   await page.screenshot({path:'../artifacts/reference-edit-desktop.png',fullPage:true});
   await page.getByRole('button',{name:'Remove climate.kitchen',exact:true}).click();await page.getByRole('button',{name:'No',exact:true}).click();await expect(panel.locator('.entity')).toHaveCount(4);
   await page.getByRole('button',{name:'Remove climate.kitchen',exact:true}).click();await page.getByRole('button',{name:'Yes',exact:true}).click();await expect(panel.locator('.entity')).toHaveCount(3);expect(await page.evaluate(()=>(window as any).mock.writes.length)).toBe(0);
@@ -664,10 +671,10 @@ test('blank timeline double-click creates one hour without a popup and respects 
   const late=await pointAt(timeline,1410,135);await page.mouse.dblclick(late.x,late.y);await expect(page.getByRole('dialog')).toHaveCount(0);expect(await timeline.evaluate((el:any)=>el.sub.bands.length)).toBe(3);
   expect(await page.evaluate(()=>(window as any).mock.writes.length)).toBe(0);
 });
-test('time-band editor is compact with lower-right trash and keeps editing after No',async({page})=>{
+test('time-band editor separates trash from Apply and keeps editing after No',async({page})=>{
   await page.getByRole('button',{name:'Edit Schedule 1',exact:true}).click();const timeline=page.locator('.editing hsm-timeline');await timeline.getByRole('button',{name:/Target start 12:00/}).focus();await page.keyboard.press('Enter');
   const dialog=page.getByRole('dialog'),trash=page.getByRole('button',{name:'Delete time band',exact:true});await expect(trash.locator('svg')).toHaveCount(1);await expect(dialog.getByRole('button',{name:'Delete band…',exact:true})).toHaveCount(0);
-  const d=(await dialog.boundingBox())!,bin=(await trash.boundingBox())!,end=(await page.getByLabel('Stop time',{exact:true}).boundingBox())!;expect(d.width).toBeLessThanOrEqual(300);expect(bin.x+bin.width).toBeGreaterThan(d.x+d.width-25);expect(bin.y).toBeGreaterThan(end.y+end.height+20);
+  const d=(await dialog.boundingBox())!,bin=(await trash.boundingBox())!,end=(await page.getByLabel('Stop time',{exact:true}).boundingBox())!;expect(d.width).toBeLessThanOrEqual(840);expect(bin.x).toBeLessThan(d.x+25);expect(bin.y).toBeGreaterThan(end.y+end.height+20);
   await page.screenshot({path:'../artifacts/compact-time-band-popup.png',fullPage:true});await trash.click();await page.getByRole('button',{name:'No',exact:true}).click();await expect(dialog).toBeVisible();expect(await timeline.evaluate((el:any)=>el.sub.bands.length)).toBe(2);
   await trash.click();await page.getByRole('button',{name:'Yes',exact:true}).click();await expect(dialog).toHaveCount(0);expect(await timeline.evaluate((el:any)=>el.sub.bands.length)).toBe(1);expect(await page.evaluate(()=>(window as any).mock.writes.length)).toBe(0);
   const add=(await page.getByRole('button',{name:'＋ Add time band'}).boundingBox())!,strip=(await page.locator('section.editing').boundingBox())!;expect(strip.y+strip.height-add.y-add.height).toBeGreaterThanOrEqual(8);
@@ -758,7 +765,7 @@ test('solar event replaces the fixed picker and popup previews update with offse
   await expect(page.getByLabel('Start resolved time')).toHaveText('05:00 *');await page.getByLabel('Start offset minutes').fill('-17');await expect(page.getByLabel('Start resolved time')).toHaveText('04:43 *');
   await page.getByRole('checkbox',{name:'Stop solar event'}).check();await expect(page.getByLabel('Stop resolved time')).toHaveText('21:00 *');await page.getByLabel('Stop offset minutes').fill('30');await expect(page.getByLabel('Stop resolved time')).toHaveText('21:30 *');
   await page.getByRole('combobox',{name:'Start solar event'}).selectOption('sunset');await expect(page.getByLabel('Start resolved time')).toHaveText('20:43 *');await page.getByLabel('Start offset minutes').fill('300');await expect(page.getByLabel('Start resolved time')).toHaveText('02:00 * (next day)');await expect(page.getByLabel('Start band time')).toHaveText('Band time: 23:59 *');await expect(page.getByLabel('Stop band time')).toHaveText('Band time: 23:59 *');
-  await page.getByRole('checkbox',{name:'Stop solar event'}).uncheck();await page.getByRole('combobox',{name:'Stop hour',exact:true}).selectOption('14');await expect(page.getByLabel('Start resolved time')).toHaveText('02:00 * (next day)');await expectTime(page,'End','23:59');await expect(page.getByLabel('Stop band time')).toHaveText('Band time: 23:59');await expect(dialog.locator('.band-preview-date')).toHaveText('Times for 2026-07-06');
+  await page.getByRole('checkbox',{name:'Stop solar event'}).uncheck();await page.getByRole('combobox',{name:'Stop hour',exact:true}).selectOption('14');await expect(page.getByLabel('Start resolved time')).toHaveText('02:00 * (next day)');await expectTime(page,'End','23:59');await expect(page.getByLabel('Stop band time')).toHaveText('Band time: 23:59');await expect(dialog.locator('.band-preview-date')).toHaveText('Times for 6 Jul 2026');
   await page.getByLabel('Start offset minutes').fill('0');await expect(page.getByLabel('Start resolved time')).toHaveText('21:00 *');await page.getByLabel('Start offset minutes').fill('15');await expect(page.getByLabel('Start resolved time')).toHaveText('21:15 *');await expect(page.getByLabel('Start band time')).toHaveCount(0);await expect(page.getByLabel('Stop band time')).toHaveText('Band time: 21:15');await expect(dialog.getByText('Stop matches start',{exact:true})).toBeVisible();
   await page.getByRole('combobox',{name:'Start solar event'}).selectOption('midnight');await page.getByLabel('Start offset minutes').fill('-300');await expect(page.getByLabel('Start resolved time')).toHaveText('20:00 * (previous day)');await expect(page.getByLabel('Start band time')).toHaveText('Band time: 00:00 *');
   await page.getByRole('combobox',{name:'Start solar event'}).selectOption('sunset');await page.getByLabel('Start offset minutes').fill('15');
@@ -957,7 +964,8 @@ test('new schedule creation works without native randomUUID and opens collapsed 
   await page.getByRole('button',{name:'Hide all categories'}).click();
   await page.getByRole('button',{name:'Filter schedules'}).click();await page.getByRole('checkbox',{name:'Select all statuses'}).uncheck();await page.getByRole('button',{name:'Apply',exact:true}).click();
   await page.evaluate(()=>{Object.defineProperty(crypto,'randomUUID',{value:undefined,configurable:true});});
-  await page.getByRole('button',{name:'＋ Schedule',exact:true}).click();await page.getByRole('textbox',{name:'Schedule name'}).fill('Phone schedule');await page.getByRole('button',{name:'Apply',exact:true}).click();
+  await page.getByRole('button',{name:'＋ Schedule',exact:true}).click();await page.getByRole('textbox',{name:'Schedule name'}).fill('Phone schedule');await page.getByRole('button',{name:'Add',exact:true}).click();
+  await page.locator('.popup-entities').getByRole('button',{name:'Cancel'}).click();
   await expect(page.locator('section.editing')).toBeVisible();await expect(page.getByRole('button',{name:'＋ Entity',exact:true})).toBeVisible();await expect(page.getByRole('dialog')).toHaveCount(0);
   const ids=await page.locator('scheduling-manager-card').evaluate((card:any)=>[card.draft.section.id,card.draft.section.sub_schedules[0].id]);
   expect(ids[0]).not.toBe(ids[1]);for(const id of ids)expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);

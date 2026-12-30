@@ -1,0 +1,78 @@
+{
+  "config": {
+    "step": {"user": {
+      "title": "Visual Scheduler",
+      "description": "Créez un gestionnaire de programmes local et partagé. Les programmes de la version 1.x seront migrés à la confirmation. Utilisez la carte du tableau de bord pour les configurer."
+    }},
+    "abort": {
+      "already_configured": "Un seul gestionnaire est autorisé.",
+      "multiple_legacy_entries": "Plusieurs gestionnaires de la version 1.x sont configurés. Supprimez les doublons avant la migration."
+    }
+  },
+  "entity": {
+    "switch": {
+      "away": {"name": "Absence", "state_attributes": {"away_until": {"name": "Absent jusqu’au"}}},
+      "disabled": {"name": "Désactivé", "state_attributes": {
+        "path": {"name": "Chemin de commande"}, "immutable_path": {"name": "Chemin de commande permanent"},
+        "schedule_name": {"name": "Programme"}, "sub_schedule_name": {"name": "Sous-programme"},
+        "disabled_until": {"name": "Désactivé jusqu’au"}, "own_disabled": {"name": "Désactivé directement"},
+        "parent_disabled": {"name": "Désactivé par le parent"}, "suspended_by_away": {"name": "Suspendu par le mode absence"},
+        "kind": {"name": "Type de commande", "state": {"schedule": "Programme", "sub_schedule": "Sous-programme"}}
+      }},
+      "disabled_band": {
+        "name": "Plage de {start} à {stop} désactivée",
+        "state_attributes": {
+          "path": {"name": "Chemin de commande"}, "immutable_path": {"name": "Chemin de commande permanent"}, "legacy_paths": {"name": "Anciens chemins"},
+          "schedule_name": {"name": "Programme"}, "sub_schedule_name": {"name": "Sous-programme"},
+          "disabled_until": {"name": "Désactivée jusqu’au"}, "own_disabled": {"name": "Désactivée directement"},
+          "parent_disabled": {"name": "Désactivée par le parent"}, "suspended_by_away": {"name": "Suspendue par le mode absence"},
+          "schedule_disabled": {"name": "Programme désactivé"}, "sub_schedule_disabled": {"name": "Sous-programme désactivé"},
+          "kind": {"name": "Type de commande", "state": {"band": "Plage horaire"}},
+          "start": {"name": "Début", "state": {"sunrise": "Lever du soleil", "sunset": "Coucher du soleil", "dawn": "Aube", "dusk": "Crépuscule", "noon": "Midi solaire", "midnight": "Minuit solaire"}},
+          "stop": {"name": "Fin", "state": {"sunrise": "Lever du soleil", "sunset": "Coucher du soleil", "dawn": "Aube", "dusk": "Crépuscule", "noon": "Midi solaire", "midnight": "Minuit solaire"}}
+        }
+      }
+    },
+    "binary_sensor": {"active": {"name": "Actif", "state_attributes": {
+      "name": {"name": "Programme"}, "category": {"name": "Catégorie"}, "enabled": {"name": "Activé"},
+      "away_enabled": {"name": "Absence prise en compte"}, "suspended_by_away": {"name": "Suspendu par le mode absence"},
+      "members": {"name": "Entités"}, "sub_schedules": {"name": "Sous-programmes"}, "next_transition": {"name": "Prochaine action"}
+    }}}
+  },
+  "services": {
+    "get_schedule": {
+      "name": "Lire les programmes",
+      "description": "Consulte les programmes actuels à des fins de planification, sans modifier les programmes ni les consignes."
+    },
+    "get_disabled": {
+      "name": "Consulter l’état de désactivation",
+      "description": "Indique si un programme, un sous-programme ou une plage horaire est désactivé. Laissez le chemin vide pour obtenir les chemins descriptifs et les chemins UUID permanents.",
+      "fields": {"path": {"name": "Chemin de commande", "description": "Chemin schedule_manager à consulter."}}
+    },
+    "set_disabled": {
+      "name": "Définir l’état de désactivation",
+      "description": "Désactive ou active un programme, un sous-programme ou une plage horaire à l’aide de son chemin descriptif ou de son chemin UUID permanent.",
+      "fields": {
+        "path": {"name": "Chemin de commande", "description": "Chemin schedule_manager à modifier."},
+        "disabled": {"name": "Désactivé", "description": "Vrai désactive sans limite de durée. Faux annule toute désactivation temporaire et réactive la commande."}
+      }
+    }
+  },
+  "exceptions": {
+    "not_loaded": {"message": "Configurez d’abord Visual Scheduler."},
+    "unsupported_version": {"message": "Visual Scheduler nécessite Home Assistant 2026.7 ou une version ultérieure."},
+    "invalid_storage": {"message": "Impossible de charger les programmes enregistrés : {error}. Le fichier d’origine a été conservé. Consultez la notification de réparation de Visual Scheduler."},
+    "storage_unavailable": {"message": "Le stockage de Visual Scheduler est temporairement indisponible. Vérifiez l’espace disque et les droits d’accès aux fichiers, puis réessayez."},
+    "invalid_action": {"message": "Impossible de terminer l’action de Visual Scheduler : {error}."}
+  },
+  "issues": {
+    "migration_restart": {
+      "title": "Redémarrez pour terminer la migration de Visual Scheduler",
+      "description": "Visual Scheduler exécute vos programmes. Redémarrez à nouveau Home Assistant pour enregistrer les registres d’entités et d’appareils transférés et retirer en toute sécurité l’entrée 1.x arrêtée et son ancien stockage. Ne supprimez manuellement aucune des deux intégrations ni leurs données. Cet avis disparaîtra automatiquement après le redémarrage de vérification."
+    },
+    "invalid_storage": {
+      "title": "Visual Scheduler ne peut pas charger les programmes enregistrés",
+      "description": "Les données sont invalides ou leur format n’est pas pris en charge : {error}. Le fichier d’origine `.storage/scheduling_manager` n’a pas été remplacé. Restaurez une sauvegarde fiable de Home Assistant, puis rechargez l’intégration. Ne supprimez pas le fichier d’origine pour effacer cet avis : vous perdriez les programmes enregistrés. Cet avis disparaîtra une fois la configuration réussie."
+    }
+  }
+}

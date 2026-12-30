@@ -1,7 +1,7 @@
 import type {Band,DynamicTime,SolarMinutes} from './types';
-export const solarEvents=[['sunrise','Sunrise'],['sunset','Sunset'],['dawn','Dawn'],['dusk','Dusk'],['noon','Solar noon'],['midnight','Solar midnight']] as const;
+export const solarEvents=['sunrise','sunset','dawn','dusk','noon','midnight'] as const;
 export function validDynamic(value:DynamicTime|undefined):boolean {
-  return !value||solarEvents.some(([event])=>event===value.event)&&Number.isInteger(value.offset)&&Math.abs(value.offset)<=300;
+  return !value||solarEvents.some(event=>event===value.event)&&Number.isInteger(value.offset)&&Math.abs(value.offset)<=300;
 }
 export function predictedMinute(dynamic:DynamicTime|undefined,solar:SolarMinutes={}):number|undefined {
   if(!dynamic||!validDynamic(dynamic))return;

@@ -10,13 +10,13 @@ async function openBand(page:Page,index=0){
   await page.locator('.editing hsm-timeline').evaluate((el:any,i)=>el.dispatchEvent(new CustomEvent('band-edit',{detail:el.sub.bands[i],bubbles:true,composed:true})),index);
 }
 
-test('one-off creation defaults unchecked and Apply remains draft-only',async({page})=>{
+test('creation defaults to Recurring and Apply remains draft-only',async({page})=>{
   await page.getByRole('button',{name:'Edit Schedule 1',exact:true}).click();
   await page.getByRole('button',{name:'＋ Add time band',exact:true}).click();
-  const checkbox=page.getByRole('checkbox',{name:'One-off',exact:true});
-  await expect(checkbox).not.toBeChecked();
-  await expect(page.locator('#one-off-help')).toHaveText('Will be removed once complete');
-  await checkbox.check();
+  const once=page.getByRole('radio',{name:'One-off',exact:true});
+  await expect(page.getByRole('radio',{name:'Recurring'})).toBeChecked();
+  await expect(once).toHaveAccessibleDescription('Runs once on the next eligible date, then is removed after Stop completes.');
+  await once.check();
   await expect(page.getByRole('combobox',{name:'Band status',exact:true})).toHaveCount(0);
   await page.getByRole('combobox',{name:'Start hour',exact:true}).selectOption('17');
   await page.getByRole('combobox',{name:'Stop hour',exact:true}).selectOption('18');
@@ -30,14 +30,14 @@ test('one-off creation defaults unchecked and Apply remains draft-only',async({p
   await expect(page.locator('.editing .one-off-label')).toHaveCount(0);
   await expect(page.locator('section.editing > .one-off-details')).toHaveCount(0);
   await openBand(page,2);
-  await expect(checkbox).toHaveCount(0);
+  await expect(once).toBeChecked();await expect(once).toBeDisabled();
   await expect(page.getByRole('combobox',{name:'Band status',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'Apply',exact:true}).click();
   await page.getByRole('button',{name:'Save',exact:true}).click();
   expect(await page.evaluate(()=>(window as any).mock.saved.model.schedules[0].sub_schedules[0].bands[2].one_off)).toBe(true);
   await page.getByRole('button',{name:'Edit Schedule 1',exact:true}).click();
   await openBand(page);
-  await expect(checkbox).toHaveCount(0);
+  await expect(once).not.toBeChecked();await expect(once).toBeDisabled();
   await expect(page.getByRole('combobox',{name:'Band status',exact:true})).toBeVisible();
 });
 
@@ -89,7 +89,7 @@ test('one-off failed Save retains the draft and Cancel writes no band',async({pa
   await page.evaluate(()=>{const m=(window as any).mock;m.saved.model.schedules[0].sub_schedules[0].bands=[];m.notify();});
   await page.getByRole('button',{name:'Edit Schedule 1',exact:true}).click();
   await page.getByRole('button',{name:'＋ Add time band',exact:true}).click();
-  await page.getByRole('checkbox',{name:'One-off',exact:true}).check();
+  await page.getByRole('radio',{name:'One-off',exact:true}).check();
   await page.getByRole('button',{name:'Apply',exact:true}).click();
   await page.evaluate(()=>{(window as any).mock.fail=true;});
   await page.getByRole('button',{name:'Save',exact:true}).click();

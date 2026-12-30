@@ -51,7 +51,7 @@ class SolarTimes:
                     if local.date() == day:
                         minute = local.hour * 60 + local.minute
                         break
-            if len(self.cache) > 512:
+            if len(self.cache) >= 512:
                 self.cache.clear()
             self.cache[key] = minute
         return self.cache[key]

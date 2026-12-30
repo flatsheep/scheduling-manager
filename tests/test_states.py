@@ -59,6 +59,24 @@ class StateTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([c['temperature'] for c in self.calls],[21,13])
         self.assertEqual(self.actions,[('light','turn_on',{'entity_id':'light.fixture'}),('light','turn_off',{'entity_id':'light.fixture'})])
 
+    async def test_failed_script_not_replayed_on_recovery(self):
+        section, settings = self.state_section('script')
+        await self.save(section, settings)
+        self.fail_state = 'script.fixture'
+        await self.at(12)
+        await self.hass.async_block_till_done()
+        self.assertEqual(len(self.actions), 1)
+        self.assertFalse(self.manager._retries)
+        self.fail_state = None
+        self.hass.states.async_set('script.fixture', 'unavailable')
+        self.hass.states.async_set('script.fixture', 'off')
+        await self.hass.async_block_till_done()
+        await self.restart()
+        self.assertEqual(len(self.actions), 1)
+        self.assertTrue(self.manager.public()['status'])
+        await self.at(16)
+        self.assertEqual([action[1] for action in self.actions], ['turn_on', 'turn_off'])
+
     async def test_inverted_endpoints_and_states_independent_between_sections(self):
         a,settings=self.state_section(start='off',end='on');key=next(iter(settings))
         b,_=self.state_section(start='on',end='off',key=key);b['sub_schedules'][0]['bands'][0].update(start_minute=750,end_minute=1020)

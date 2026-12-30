@@ -6,12 +6,12 @@ from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL, add_extra_j
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import HomeAssistant, callback
 
+from .card_build import CARD_VERSION as CARD_VERSION, LOADER_HASH
 from .const import DOMAIN
 
-CARD_VERSION = "2.2.4"
 CARD_PATH = f"/{DOMAIN}/scheduling-manager-card.js"
 LOADER_PATH = f"/{DOMAIN}/scheduling-manager-loader.js"
-CARD_URL = f"{LOADER_PATH}?v={CARD_VERSION}"
+CARD_URL = f"{LOADER_PATH}?v={CARD_VERSION}-{LOADER_HASH}"
 
 
 async def async_setup_assets(hass: HomeAssistant) -> None:

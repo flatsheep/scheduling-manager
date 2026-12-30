@@ -3,6 +3,60 @@ import {readFileSync} from 'node:fs';
 
 const {version}=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));
 
+test('binding a replacement requires explicit confirmation of the observed identity',async({page})=>{
+  await page.goto('/');
+  await expect(page.locator('scheduling-manager-card')).toContainText('Schedule 1');
+  const expected=await page.evaluate(()=>{
+    const mock=(window as any).mock,model=mock.saved.model;
+    const key=Object.keys(model.entity_settings)[0];
+    mock.saved.replacements={[key]:'new-registry-row'};mock.notify();
+    return {type:'scheduling_manager/rebind',entity_key:key,replacement_id:'new-registry-row',expected_revision:model.revision};
+  });
+  const bind=page.getByRole('button',{name:'Bind replacement'});
+  await bind.click();await expect(page.getByRole('alertdialog')).toContainText('Old Stops');
+  await page.getByRole('button',{name:'No',exact:true}).click();
+  expect(await page.evaluate(()=>(window as any).mock.writes)).toEqual([]);
+  await bind.click();await page.getByRole('button',{name:'Yes',exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>(window as any).mock.writes)).toEqual([expected]);
+});
+
+test('same-revision subscription wins over a delayed activation response',async({page})=>{
+  await page.goto('/');
+  await expect(page.locator('scheduling-manager-card')).toContainText('Schedule 1');
+  const retained=await page.evaluate(async()=>{
+    const card=document.querySelector('scheduling-manager-card') as any,mock=(window as any).mock;
+    const id=mock.saved.model.schedules[0].id,old=structuredClone(mock.saved);
+    let resolve!:(state:unknown)=>void;
+    card.hass={...card.hass,callWS:()=>new Promise(r=>{resolve=r;})};
+    const action=card.setActivation(id,false);
+    mock.saved.activation_until={[id]:'2040-01-01T00:00:00Z'};mock.notify();
+    resolve(old);await action;
+    return card.saved.activation_until?.[id];
+  });
+  expect(retained).toEqual('2040-01-01T00:00:00Z');
+});
+
+test('Away retains the opening revision and late replies cannot cross users',async({page})=>{
+  await page.goto('/');
+  await expect(page.locator('scheduling-manager-card')).toContainText('Schedule 1');
+  const result=await page.evaluate(async()=>{
+    const card=document.querySelector('scheduling-manager-card') as any;
+    const mock=(window as any).mock,hass=card.hass,old=structuredClone(mock.saved);
+    const opening=card.saved.model.revision;
+    card.openAway();mock.saved.model.revision++;mock.notify();await card.updateComplete;
+    let resolve!:(data:unknown)=>void, revision:number|undefined;
+    card.hass={...hass,callWS:(msg:any)=>new Promise(r=>{resolve=r;revision=msg.expected_revision;})};
+    const action=card.away(true);
+    mock.saved.model.schedules=[];mock.saved.editable=false;
+    card.hass={...hass,user:{id:'second'}};
+    await new Promise(r=>setTimeout(r,40));
+    old.model.revision+=10;old.model.schedules[0].name='private marker';
+    resolve(old);await action;await card.updateComplete;
+    return [revision===opening,card.saved.model.schedules.length,card.shadowRoot.textContent.includes('private marker')];
+  });
+  expect(result).toEqual([true,0,false]);
+});
+
 test('initial startup waits without a raw command error and recovers automatically',async({page})=>{
   await page.goto('/?starting');
   const card=page.locator('scheduling-manager-card');

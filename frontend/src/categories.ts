@@ -1,4 +1,5 @@
 import type {EntityLocation,Section} from './types';
+import {english,type Translate} from './i18n';
 
 export type Selection = string[]|null;
 export interface ScheduleFilters {categories:Selection;areas:Selection;floors:Selection;activity:Selection}
@@ -19,19 +20,19 @@ export function normalizeFilter(selection:Selection,options:string[]):Selection 
   const retained=[...new Set(selection)].filter(value=>options.includes(value));
   return retained.length===options.length||selection.length>0&&retained.length===0?null:retained;
 }
-export function filterOptions(sections:Section[],locations:Record<string,EntityLocation>={}):FilterOptions {
+export function filterOptions(sections:Section[],locations:Record<string,EntityLocation>={},t:Translate=english.t):FilterOptions {
   const locationOptions=(dimension:'area'|'floor'):FilterOption[]=>{
     const found=new Map<string,string>();
     for(const section of sections)for(const member of section.entities){
       const location=locations[member.entity_key],id=location?.[`${dimension}_id`];
       const value=id?`${dimension}:${id}`:'none';
-      found.set(value,id?(location[`${dimension}_name`]??id):dimension==='area'?'No Area':'No Floor');
+      found.set(value,id?(location[`${dimension}_name`]??id):t(dimension==='area'?'noArea':'noFloor'));
     }
     return [...found].map(([value,label])=>({value,label})).sort((a,b)=>a.value==='none'?-1:b.value==='none'?1:a.label.localeCompare(b.label));
   };
-  return {categories:categoryOptions(sections).map(value=>({value,label:value==='none'?'Unassigned':value.slice(9)})),
+  return {categories:categoryOptions(sections).map(value=>({value,label:value==='none'?t('unassigned'):value.slice(9)})),
     areas:locationOptions('area'),floors:locationOptions('floor'),
-    activity:[{value:'active',label:'Active now'},{value:'inactive',label:'Inactive now'}]};
+    activity:[{value:'active',label:t('activeNow')},{value:'inactive',label:t('inactiveNow')}]};
 }
 export function normalizeFilters(filters:ScheduleFilters,options:FilterOptions):ScheduleFilters {
   return Object.fromEntries(Object.entries(options).map(([key,values])=>[key,normalizeFilter(filters[key as keyof ScheduleFilters],values.map(value=>value.value))])) as unknown as ScheduleFilters;
@@ -47,11 +48,11 @@ export function visibleSchedules(sections:Section[],filters:ScheduleFilters,loca
         includes(filters.floors,location?.floor_id?`floor:${location.floor_id}`:'none');
     })));
 }
-export function categoryGroups(sections:Section[],active:Record<string,boolean>={},preview?:{id:string;position:number}):CategoryGroup[] {
+export function categoryGroups(sections:Section[],active:Record<string,boolean>={},preview?:{id:string;position:number},t:Translate=english.t):CategoryGroup[] {
   const groups=new Map<string,CategoryGroup>();
   for(const section of sections){
     const key=categoryKey(section);
-    if(!groups.has(key))groups.set(key,{key,name:section.category?.trim()||'Unassigned',sections:[],active:0});
+    if(!groups.has(key))groups.set(key,{key,name:section.category?.trim()||t('unassigned'),sections:[],active:0});
     const group=groups.get(key)!;group.sections.push(section);if(active[section.id])group.active++;
   }
   for(const group of groups.values()){

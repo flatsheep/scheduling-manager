@@ -235,6 +235,46 @@ class DomainMigrationTests(unittest.IsolatedAsyncioTestCase):
         await self.hass.config_entries.async_reload(self.target.entry_id)
         await self.assert_success()
 
+    async def test_swallowed_receipt_failure_does_not_transfer_ownership(self):
+        from homeassistant.helpers.storage import WriteError
+        await self.setup_source()
+        write = Store._async_write_data
+
+        async def fail_destination(store, data):
+            if store.key == DOMAIN:
+                raise WriteError('injected')
+            await write(store, data)
+
+        with patch.object(Store, '_async_write_data', new=fail_destination):
+            await self.migrate()
+        self.assertEqual(self.target.state, ConfigEntryState.SETUP_RETRY)
+        self.assertEqual(await self.legacy_store.async_load(), self.original)
+        self.assertIsNone(await Store(self.hass, VERSION, DOMAIN).async_load())
+        self.assertFalse(er.async_entries_for_config_entry(er.async_get(self.hass), self.target.entry_id))
+        await self.hass.config_entries.async_reload(self.target.entry_id)
+        await self.assert_success()
+
+    async def test_swallowed_completion_receipt_keeps_source_until_verified(self):
+        from homeassistant.helpers.storage import WriteError
+        await self.setup_source()
+        await self.migrate()
+        write = Store._async_write_data
+
+        async def fail_complete(store, data):
+            if store.key == DOMAIN and data['data'][MIGRATION_KEY]['state'] == 'complete':
+                raise WriteError('injected')
+            await write(store, data)
+
+        with patch.object(Store, '_async_write_data', new=fail_complete):
+            await self.complete_handover()
+        self.assertIsNotNone(self.hass.config_entries.async_get_entry(self.source.entry_id))
+        self.assertEqual(await self.legacy_store.async_load(), self.original)
+        saved = await Store(self.hass, VERSION, DOMAIN).async_load()
+        self.assertEqual(saved[MIGRATION_KEY]['state'], 'awaiting_restart')
+        self.assertFalse(hasattr(self.target, 'runtime_data'))
+        await self.hass.config_entries.async_reload(self.target.entry_id)
+        await self.assert_success()
+
     async def test_interruption_after_entity_move_resumes_without_duplicates(self):
         await self.setup_source(child=True)
         registry = er.async_get(self.hass)

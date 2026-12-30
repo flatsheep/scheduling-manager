@@ -1,6 +1,7 @@
 """Pure local-calendar event compilation, including DST gap/fold policy."""
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from .dynamic import resolve_band
 from .bands import band_disabled
 from .validation import away_time
@@ -38,6 +39,9 @@ class Event:
 
 def compile_events(model, zone, after, through, solar=None):
     """At most eight recent recurrence days suffice for final downtime effects."""
+    # Shared wall minutes recur across schedules. Keep this bounded and local
+    # to the compilation, including when the configured zone changes.
+    resolve_wall = lru_cache(maxsize=1024)(wall_instant)
     first = max(after.astimezone(zone).date() - timedelta(days=1),
                 through.astimezone(zone).date() - timedelta(days=8))
     last = through.astimezone(zone).date()
@@ -47,7 +51,7 @@ def compile_events(model, zone, after, through, solar=None):
             for bi, band in enumerate(sub["bands"]):
                 if not band.get("one_off"):
                     continue
-                run = one_off.occurrence(model, section, sub, band, zone, after, through, solar, wall_instant)
+                run = one_off.occurrence(model, section, sub, band, zone, after, through, solar, resolve_wall)
                 if not run:
                     continue
                 frozen_section = {**section, "entities": run["entities"]}
@@ -77,29 +81,29 @@ def compile_events(model, zone, after, through, solar=None):
                     deadlines = {away_time(obj["disabled_until"]) for obj in (sub, band)
                                  if not obj.get("enabled", True) and obj.get("disabled_until")}
                     for expiry in deadlines:
-                        start = wall_instant(day, resolved[0], zone)
-                        end = wall_instant(day, resolved[1], zone)
+                        start = resolve_wall(day, resolved[0], zone)
+                        end = resolve_wall(day, resolved[1], zone)
                         if (after < expiry <= through and start < expiry < end
                                 and not band_disabled(sub, expiry) and not band_disabled(band, expiry)):
                             logical = expiry.astimezone(zone).replace(tzinfo=None)
                             kind = "sub_resume" if (not sub.get("enabled", True) and sub.get("disabled_until")
                                                     and expiry == away_time(sub["disabled_until"])) else "resume"
                             key = f"{model['revision']}:{section['id']}:{sub['id']}:{band['id']}:{kind}:{day}"
-                            result.append(Event(expiry, (logical, 1, si, bi), section, "start", key))
+                            result.append(Event(expiry, (logical, 1, si, bi), section, "start", key, band["id"]))
                     for endpoint, field in (("start", "start_minute"), ("end", "end_minute")):
                         # A collapsed band has no active interval: its end wins,
                         # without an immediately-following start leaving it active.
                         if resolved[0] == resolved[1] and endpoint == "start":
                             continue
                         minute = resolved[0 if endpoint == "start" else 1]
-                        instant = wall_instant(day, minute, zone)
+                        instant = resolve_wall(day, minute, zone)
                         if after < instant <= through and not band_disabled(sub, instant) and not band_disabled(band, instant):
                             logical = datetime.combine(day, datetime.min.time()) + timedelta(minutes=minute)
                             # Logical order retains spring-gap endpoints. At a common
                             # wall time, all ends precede starts, then persisted order.
                             order = (logical, 0 if endpoint == "end" else 1, si, bi)
                             key = f"{model['revision']}:{section['id']}:{sub['id']}:{band['id']}:{endpoint}:{day}"
-                            result.append(Event(instant, order, section, endpoint, key))
+                            result.append(Event(instant, order, section, endpoint, key, band["id"]))
         day += timedelta(days=1)
     ordered = sorted(result, key=lambda event: (event.instant, event.order))
     # A sub-schedule resumes the section's Start settings once, even if solar
@@ -121,7 +125,7 @@ def band_active(sub, band, zone, instant, solar=None):
     """Whether this particular band is active on its assigned local weekday."""
     if band.get("one_off"):
         run = band.get("one_off_run")
-        return bool(run and not band_disabled(sub, instant) and
+        return bool(run and not run.get("skipped") and not band_disabled(sub, instant) and
                     datetime.fromisoformat(run["start"]) <= instant < datetime.fromisoformat(run["end"]))
     day = instant.astimezone(zone).date()
     if day.weekday() not in sub["days"] or band_disabled(sub, instant) or band_disabled(band, instant):

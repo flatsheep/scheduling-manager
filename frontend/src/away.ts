@@ -3,6 +3,6 @@ export function localDateTime(zone:string,date=new Date()):string {
   const part=(type:string)=>parts.find(value=>value.type===type)!.value;
   return `${part('year')}-${part('month')}-${part('day')}T${part('hour')}:${part('minute')}`;
 }
-export function awayUntilLabel(value:string,zone:string):string {
-  return new Intl.DateTimeFormat('en-GB',{timeZone:zone,weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZoneName:'short'}).format(new Date(value));
+export function awayUntilLabel(value:string,zone:string,locale='en-GB'):string {
+  return new Intl.DateTimeFormat(locale,{timeZone:zone,weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZoneName:'short'}).format(new Date(value));
 }

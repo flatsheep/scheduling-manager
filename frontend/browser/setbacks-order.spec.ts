@@ -8,7 +8,8 @@ test.beforeEach(async({page})=>{
 async function newSchedule(page:Page,name:string){
   await page.getByRole('button',{name:'＋ Schedule',exact:true}).click();
   await page.getByRole('textbox',{name:'Schedule name',exact:true}).fill(name);
-  await page.getByRole('button',{name:'Apply',exact:true}).click();
+  await page.getByRole('button',{name:'Add',exact:true}).click();
+  await page.locator('.popup-entities').getByRole('button',{name:'Cancel'}).click();
 }
 async function selectEntity(page:Page,name:string){
   await page.getByRole('button',{name:'＋ Entity',exact:true}).click();
@@ -31,7 +32,7 @@ test('new reused entities default to independent editable setbacks',async({page}
   await expect(page.getByRole('checkbox',{name:'Share setback across schedules',exact:true})).not.toBeChecked();
   await expect(page.getByRole('spinbutton',{name:'Setback',exact:true})).toBeEnabled();
   await page.getByRole('spinbutton',{name:'Setback',exact:true}).fill('12');
-  await page.getByRole('button',{name:'Apply',exact:true}).click();
+  await page.getByRole('button',{name:'Add',exact:true}).click();
   expect(await page.evaluate(()=>(window as any).mock.writes.length)).toBe(0);
   await finishSchedule(page);
   const saved=await page.evaluate(()=>{const m=(window as any).mock,s=m.saved.model.schedules.at(-1);return{member:s.entities[0],pool:m.saved.model.entity_settings[s.entities[0].entity_key].setback};});
@@ -47,7 +48,7 @@ test('opt-in adopts the shared pool, while opting out copies its current value',
   await page.getByRole('checkbox',{name:'Share setback across schedules',exact:true}).check();
   await expect(page.getByRole('spinbutton',{name:'Shared setback',exact:true})).toHaveValue('13');
   await page.getByRole('spinbutton',{name:'Shared setback',exact:true}).fill('14');
-  await page.getByRole('button',{name:'Apply',exact:true}).click();
+  await page.getByRole('button',{name:'Add',exact:true}).click();
   await finishSchedule(page);
   await expect(page.locator('section[aria-label="Schedule 1"]').getByRole('button',{name:'Shared setback for Kitchen',exact:true})).toContainText('14');
   await page.getByRole('button',{name:'Edit Shared Kitchen',exact:true}).click();
@@ -122,7 +123,7 @@ test('new schedules can be positioned within their category before the first Sav
   await page.getByRole('button',{name:'Move schedule up',exact:true}).click();
   expect(await categoryRows(page)).toEqual(['Schedule 1','New Routine','Schedule 2','Schedule 3']);
   await selectEntity(page,'Office');
-  await page.getByRole('button',{name:'Apply',exact:true}).click();
+  await page.getByRole('button',{name:'Add',exact:true}).click();
   await finishSchedule(page);
   expect(await categoryRows(page)).toEqual(['Schedule 1','New Routine','Schedule 2','Schedule 3']);
   expect(await page.evaluate(()=>(window as any).mock.saved.model.schedules.at(-1).name)).toBe('New Routine');

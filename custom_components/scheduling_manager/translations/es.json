@@ -1,0 +1,78 @@
+{
+  "config": {
+    "step": {"user": {
+      "title": "Visual Scheduler",
+      "description": "Crea un gestor de horarios local y compartido. Al confirmar la configuración, se migrarán los horarios existentes de la versión 1.x. Usa la tarjeta del panel para configurar los horarios."
+    }},
+    "abort": {
+      "already_configured": "Solo se admite un gestor.",
+      "multiple_legacy_entries": "Hay varios gestores de la versión 1.x. Resuelve las entradas duplicadas antes de iniciar la migración."
+    }
+  },
+  "entity": {
+    "switch": {
+      "away": {"name": "Ausente", "state_attributes": {"away_until": {"name": "Ausente hasta"}}},
+      "disabled": {"name": "Desactivado", "state_attributes": {
+        "path": {"name": "Ruta de control"}, "immutable_path": {"name": "Ruta de control permanente"},
+        "schedule_name": {"name": "Horario"}, "sub_schedule_name": {"name": "Subhorario"},
+        "disabled_until": {"name": "Desactivado hasta"}, "own_disabled": {"name": "Desactivado directamente"},
+        "parent_disabled": {"name": "Desactivado por el horario superior"}, "suspended_by_away": {"name": "Suspendido por el modo ausente"},
+        "kind": {"name": "Tipo de control", "state": {"schedule": "Horario", "sub_schedule": "Subhorario"}}
+      }},
+      "disabled_band": {
+        "name": "Franja de {start} a {stop} desactivada",
+        "state_attributes": {
+          "path": {"name": "Ruta de control"}, "immutable_path": {"name": "Ruta de control permanente"}, "legacy_paths": {"name": "Rutas anteriores"},
+          "schedule_name": {"name": "Horario"}, "sub_schedule_name": {"name": "Subhorario"},
+          "disabled_until": {"name": "Desactivada hasta"}, "own_disabled": {"name": "Desactivada directamente"},
+          "parent_disabled": {"name": "Desactivada por el horario superior"}, "suspended_by_away": {"name": "Suspendida por el modo ausente"},
+          "schedule_disabled": {"name": "Horario desactivado"}, "sub_schedule_disabled": {"name": "Subhorario desactivado"},
+          "kind": {"name": "Tipo de control", "state": {"band": "Franja horaria"}},
+          "start": {"name": "Inicio", "state": {"sunrise": "Salida del sol", "sunset": "Puesta del sol", "dawn": "Alba", "dusk": "Anochecer", "noon": "Mediodía solar", "midnight": "Medianoche solar"}},
+          "stop": {"name": "Fin", "state": {"sunrise": "Salida del sol", "sunset": "Puesta del sol", "dawn": "Alba", "dusk": "Anochecer", "noon": "Mediodía solar", "midnight": "Medianoche solar"}}
+        }
+      }
+    },
+    "binary_sensor": {"active": {"name": "Activo", "state_attributes": {
+      "name": {"name": "Horario"}, "category": {"name": "Categoría"}, "enabled": {"name": "Activado"},
+      "away_enabled": {"name": "Incluido en el modo ausente"}, "suspended_by_away": {"name": "Suspendido por el modo ausente"},
+      "members": {"name": "Entidades"}, "sub_schedules": {"name": "Subhorarios"}, "next_transition": {"name": "Próxima acción"}
+    }}}
+  },
+  "services": {
+    "get_schedule": {
+      "name": "Consultar horarios",
+      "description": "Lee los datos de programación actuales para facilitar la planificación sin modificar los horarios ni los valores objetivo."
+    },
+    "get_disabled": {
+      "name": "Consultar el estado de desactivación",
+      "description": "Indica si un horario, un subhorario o una franja están desactivados. Deja la ruta en blanco para obtener las rutas descriptivas y las rutas UUID permanentes.",
+      "fields": {"path": {"name": "Ruta de control", "description": "Ruta de schedule_manager que se consultará."}}
+    },
+    "set_disabled": {
+      "name": "Cambiar el estado de desactivación",
+      "description": "Desactiva o activa un horario, un subhorario o una franja mediante su ruta descriptiva o su ruta UUID permanente.",
+      "fields": {
+        "path": {"name": "Ruta de control", "description": "Ruta de schedule_manager que se modificará."},
+        "disabled": {"name": "Desactivado", "description": "Verdadero desactiva el control de forma indefinida. Falso cancela cualquier desactivación temporal y activa el control."}
+      }
+    }
+  },
+  "exceptions": {
+    "not_loaded": {"message": "Configura primero Visual Scheduler."},
+    "unsupported_version": {"message": "Visual Scheduler requiere Home Assistant 2026.7 o una versión posterior."},
+    "invalid_storage": {"message": "No se han podido cargar los horarios guardados: {error}. Se ha conservado el archivo original. Consulta el aviso de reparación de Visual Scheduler."},
+    "storage_unavailable": {"message": "El almacenamiento de Visual Scheduler no está disponible temporalmente. Comprueba el espacio en disco y los permisos de los archivos y vuelve a intentarlo."},
+    "invalid_action": {"message": "No se ha podido completar la acción de Visual Scheduler: {error}."}
+  },
+  "issues": {
+    "migration_restart": {
+      "title": "Reinicia para completar la migración de Visual Scheduler",
+      "description": "Visual Scheduler ya ejecuta tus horarios. Reinicia Home Assistant una vez más para guardar los registros de entidades y dispositivos transferidos y retirar de forma segura la entrada detenida de la versión 1.x y su antiguo almacenamiento. No elimines manualmente ninguna de las dos integraciones ni sus datos. Este aviso desaparecerá tras el reinicio de verificación."
+    },
+    "invalid_storage": {
+      "title": "Visual Scheduler no puede cargar los horarios guardados",
+      "description": "Los datos de los horarios no son válidos o usan un formato no compatible: {error}. No se ha sustituido el archivo original `.storage/scheduling_manager`. Restaura una copia de seguridad de Home Assistant que sepas que funciona y vuelve a cargar la integración. No elimines el archivo original para descartar este aviso: perderías los horarios guardados. El aviso desaparecerá cuando se complete la configuración."
+    }
+  }
+}

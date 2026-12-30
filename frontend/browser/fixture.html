@@ -6,7 +6,10 @@ if(location.pathname==='/legacy-fixture')await Promise.all([
   import('/local/heating-schedule-manager-card.js'),
   import('/loader.js')
 ]);
-else await import('/card.js');
+else if(location.pathname==='/integration-fixture'){
+  customElements.define('home-assistant',class extends HTMLElement{});
+  await import('/scheduling_manager/scheduling-manager-loader.js');
+}else await import('/card.js');
 const id=()=>crypto.randomUUID();
 const kitchen=id(), lounge=id(), master=id(),ensuite=id();
 const temperature=value=>({value,unit:'°C'});
@@ -47,7 +50,8 @@ const connectionEvents=new Map();
 mock.connectionEvent=event=>{for(const callback of connectionEvents.get(event)??[])callback();};
 mock.connectionListeners=()=>Array.from(connectionEvents.values()).reduce((total,listeners)=>total+listeners.size,0);
 mock.reads=0;mock.subscribeAttempts=0;
-const hass={states:Object.fromEntries(caps.map(c=>[c.entity_id,{attributes:{friendly_name:c.name}}])),connection:{
+const query=new URLSearchParams(location.search);
+const hass={user:{id:query.get('user')??'fixture-user'},language:query.get('lang')??'en-GB',states:Object.fromEntries(caps.map(c=>[c.entity_id,{attributes:{friendly_name:c.name}}])),connection:{
   addEventListener:(event,callback)=>{if(!connectionEvents.has(event))connectionEvents.set(event,new Set());connectionEvents.get(event).add(callback);},
   removeEventListener:(event,callback)=>connectionEvents.get(event)?.delete(callback),
   subscribeMessage:async(fn)=>{mock.subscribeAttempts++;if(mock.subscribeUnavailable)throw {code:'unknown_command',message:'Unknown command.'};mock.subscriptions.push(fn);return()=>{mock.subscriptions=mock.subscriptions.filter(x=>x!==fn);};}
@@ -58,6 +62,7 @@ const hass={states:Object.fromEntries(caps.map(c=>[c.entity_id,{attributes:{frie
   mock.writes.push(structuredClone(msg));
   if(mock.fail)throw new Error('Mock storage failure');
   if(msg.expected_revision!==mock.saved.model.revision)throw new Error('Conflict: saved state changed elsewhere');
+  if(msg.type.endsWith('/set_settings'))Object.assign(mock.saved.model,{enforcement:msg.enforcement,recovery:msg.recovery});
   if(msg.type.endsWith('/set_activation')){
     if(msg.active&&mock.saved.active_schedules[msg.section_id])throw {code:'schedule_active'};
     const activations=mock.saved.activation_until??={};
@@ -98,4 +103,6 @@ const hass={states:Object.fromEntries(caps.map(c=>[c.entity_id,{attributes:{frie
 }};
 const view=document.getElementById('fixture-view');view.index=0;view.lovelace={config:{views:[{title:'Generated fallback'}]},rawConfig:{views:[{title:'Scheduling Manager'}]}};
 const card=document.querySelector('scheduling-manager-card');card.setConfig({title:'Ignored card title'});card.hass=hass;
+mock.changeUser=(id,language)=>{hass.user={id};hass.language=language;card.hass=hass;};
+mock.language=language=>{hass.language=language;card.hass=hass;};
 </script></body></html>

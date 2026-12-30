@@ -15,6 +15,8 @@ def entity_locations(hass: HomeAssistant, settings: dict[str, Any]) -> dict[str,
     registry = er.async_get(hass)
     for key, setting in settings.items():
         entry = registry.async_get(setting["entity_id"])
+        if entry and setting.get("registry_id") and entry.id != setting["registry_id"]:
+            continue
         area_id = entry.area_id if entry else None
         if entry and not area_id and entry.device_id:
             device = dr.async_get(hass).async_get(entry.device_id)

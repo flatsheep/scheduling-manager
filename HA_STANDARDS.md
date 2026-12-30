@@ -1,6 +1,6 @@
 # Home Assistant standards alignment
 
-Current checks target HA 2026.7.0, 2026.8.1, 2026.9.4 and 2026.10.1.
+CI targets HA 2026.7.0, 2026.8.1, 2026.9.4, 2026.10.1, 2026.11.0, 2026.12.1 and 2026.12.2.
 The figures further below describe historical verification, not current release
 results. The backend CI matrix enforces a 95.1% combined line/branch coverage gate.
 
@@ -34,10 +34,8 @@ or Core-approved integration. The engineering checklist is
   `ConfigEntryError`, with a persistent recovery issue. Temporary storage failures
   use `ConfigEntryNotReady`. Success clears the issue. HA setup/Away service errors
   use translation keys; unexpected failures and cancellation propagate after cleanup.
-- **Diagnostics:** recursive HA redaction removes entity/registry IDs, section,
-  sub-schedule and category names, state/temperature values and error text from
-  every configuration/journal copy. Capability metadata is summarized by count.
-  The original in-memory snapshot is not modified.
+- **Diagnostics:** allowlisted counts for schedules, cached entities, pending
+  commands, orphaned obligations and errors, plus a storage-failure boolean.
 - **Metadata:** sorted manifest, service type, `calculated` IoT class and
   `single_config_entry`. The service classification makes the application
   discoverable in the normal Integrations grid. Official hassfest was rerun
@@ -45,8 +43,8 @@ or Core-approved integration. The engineering checklist is
 - **Checks:** reproducible dev container, Ruff correctness lint, formatter checks
   for modern lifecycle/API modules, gradual mypy checks for all integration modules,
   measured line/branch coverage with a 95.1% combined gate and mock regression suites.
-- **CI:** `.github/workflows/ci.yml` defines offline HA 2026.7.0/2026.8.1/2026.9.4/2026.10.1
-  checks, pinned official hassfest and frontend build/unit/mock-browser checks.
+- **CI:** `.github/workflows/ci.yml` defines the matrix above, pinned official
+  hassfest and frontend build, clean package, unit, Chromium and WebKit checks.
   Remote CI results must be checked separately in the repository's Actions tab.
 
 The 2.0 migration uses the `scheduling_manager` domain, API namespace and Store.
@@ -71,8 +69,8 @@ See `HACS_PUBLISHING.md` for the HACS packaging/publication prerequisites.
 
 Mypy is gradual because the backend uses validated JSON dictionaries. Formatter
 checks cover modernized lifecycle/API modules, not every legacy scheduler/test
-module. Editor strings remain English; entity/service/repair text now follows
-HA's translation mechanism. No Bronze/Silver/Gold/Platinum claim is made.
+module. The editor supports English, French, German, Spanish and Dutch;
+entity/service/repair text follows HA's translation mechanism. No tier is claimed.
 
 ## Reproduce locally
 
@@ -112,8 +110,9 @@ threshold. No crash is ignored/retried; production HA dependencies are unchanged
    manually registered legacy scheduler resources can be removed separately;
    unrelated dashboard resources are never modified by the integration.
 4. `.storage/scheduling_manager` is deliberately retained for recovery.
-   To purge it permanently, back it up, remove the integration and delete that
-   specific file while HA is stopped.
+    Re-adding the integration can resume pending actions, including old Stops.
+    Reload also resumes work. Neither operation is a purge. Review or cancel
+    schedules before removal; there is no automatic purge or target restoration.
 
 For a corrupt-storage Repairs issue, restore a known-good HA backup and reload
 the integration. Deleting the file would discard saved schedules. Successful

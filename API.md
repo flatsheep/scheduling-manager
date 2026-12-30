@@ -14,14 +14,14 @@ Every command uses the existing HA authenticated WebSocket and includes an incre
 
 ## Read-only schedule entities
 
-Each saved section is also exposed as a standard HA `binary_sensor` with a UUID-based unique ID. Its state is on only when the section is enabled, has a currently resolved active band and is not suspended by Away. Its attributes include the schedule ID, name/category, enabled/Away state, members and their start/end values, weekday/band configuration (including dynamic solar endpoints), and the next endpoint. Creating, updating or deleting a section adds, updates or removes its entity. These entities are read-only; schedule mutation remains available only through the authenticated WebSocket commands below.
+Each saved section has a read-only HA `binary_sensor` with a UUID-based unique ID. Its state is on only when the section is enabled, has a resolved active band and is not suspended by Away. Attributes include the schedule ID, name/category, enabled/Away state and next transition. Member IDs, values and band definitions are omitted: sensor permissions and Recorder history are independent of member permissions. Migrate attribute consumers to `get_schedule` before upgrading. Existing history is unaffected. Avoid sensitive text targets; authorized readers can see their values. Native controls can also disclose schedule names, deadlines and timing.
 
 ## `scheduling_manager/get`
 
 No extra fields. Result:
 ```json
 {
-  "model": {"revision": 12, "away": false, "entity_settings": {}, "schedules": []},
+  "model": {"revision": 12, "away": false, "enforcement": "flexible", "recovery": "enabled", "entity_settings": {}, "schedules": []},
   "timezone": "Europe/London",
   "card_version": "2.2.4",
   "editable": true,
@@ -67,6 +67,36 @@ Unavailable saved/cached entities can have `available: false`. Unsupported curre
 
 Non-climate entries use `kind: state | number | text | date | time | datetime`. State entries expose advertised `options`; numbers expose min/max/step/unit, texts expose length/pattern limits. `current` is a live suggestion and is not persisted with the capability cache. Actions are reconstructed from current server metadata, never accepted as arbitrary client service names. The card lists supported writable choices; read-only domains and this manager's own control are excluded.
 
+## `scheduling_manager/rebind` (administrator)
+
+When a saved registry row disappears, commands cannot follow a different row at the same name. Normal renames follow the original registry ID. A target saved without a registry row remains name-based: remove it before recycling its name. The administrator card exposes `replacements` (setting key → observed replacement registry ID). Confirm **Bind replacement** to send `entity_key`, `replacement_id` and `expected_revision`. The server rechecks the missing old row, the observed replacement and compatibility. The shared setting receives a fresh UUID across all memberships. This is a future-only cutover: no replay, transfer of ownership or deferred Start to the replacement. The next applicable endpoint can be a Stop. Finish participating Away, active boosts and active frozen cycles first. Already pending Stops stay journalled under the old setting and registry ID. They can remain unresolved indefinitely; do not assume a new device has satisfied them. Removing a one-off still explicitly cancels its work.
+
+## `scheduling_manager/set_settings` (administrator)
+
+```json
+{"id":17,"type":"scheduling_manager/set_settings","expected_revision":12,"enforcement":"strict","recovery":"enabled"}
+```
+
+Both fields are required. Global `enforcement` accepts `flexible` (default) or
+`strict`; `recovery` accepts `enabled` (default) or `disabled`. A change increments
+the global revision once and publishes the usual filtered subscription payload.
+The reply has the `get` shape. Stale revisions return `conflict`.
+
+These same fields on a section or band additionally accept `inherit` (default).
+Each resolves independently, band → section → model. Send `inherit` explicitly
+to clear an override; omitted fields on existing IDs retain the saved choice.
+Schema 1 remains compatible: missing values are normalized without altering IDs,
+advancing the revision, issuing commands or reconstructing historical Starts.
+Changing effective enforcement to Strict during an eligible band is an explicit
+current cutover, including changes inherited through `set_settings`. The backend
+journals the winning band, local date, value, sequence and admission time in the
+same Store commit as the edit, even if the device already matches. This does not
+create a historical occurrence. A policy edit retains the cursor unless real
+events are due. Calendar priority uses resolved Start instants and the compiler's
+wall-time and execution order; a later recorded Stop blocks older Starts. Boosts
+and Away targets are protected. Queued delivery is separate from missed actions.
+Loading storage, reconnecting and changing only recovery never admit a new owner.
+
 ## `scheduling_manager/save_section` (administrator)
 
 Fields:
@@ -85,6 +115,7 @@ An upsert section has:
 {
   id: UUID, name: nonempty trimmed string, category: string | null,
   enabled: boolean, away_enabled: boolean, display_order: nonnegative integer,
+  enforcement?: inherit | flexible | strict, recovery?: inherit | enabled | disabled,
   entities: [
     {entity_key: UUID, target: {value: finite number, unit: "°C" | "°F"},
      setback?: {value: finite number, unit: "°C" | "°F"}, setback_shared?: boolean},
@@ -94,6 +125,7 @@ An upsert section has:
     id: UUID, name?: trimmed string, days: [0..6], enabled?: boolean,
     disabled_until?: ISO_date_time_string,
     bands: [{id: UUID, start_minute: integer, end_minute: integer,
+             enforcement?: inherit | flexible | strict, recovery?: inherit | enabled | disabled,
              start_dynamic?: {event: solar_event, offset: integer},
               end_dynamic?: {event: solar_event, offset: integer},
                enabled?: boolean, disabled_until?: ISO_date_time_string,
@@ -143,8 +175,9 @@ valid when saving unrelated edits. Storage/schema version 1 is retained.
 The card changes band status through section Save. Re-enabling an existing
 disabled band applies the newly saved start settings if that particular band is
 active at commit time, unless schedule disable or applicable Away suspends it.
-New recurring bands, ordinary edits to enabled recurring bands and inactive-band enables do not
-synthesize starts. A scheduled boundary start or an already processed timed
+New Flexible recurring bands and inactive-band enables do not synthesise Starts.
+Strict also admits eligible devices on creation, moving into the active window,
+adding a member or changing a Start target. A scheduled boundary Start or an already processed timed
 expiry is not duplicated. Apply and Cancel perform no configuration mutation;
 only Save commits the band-status change and journals any required start.
 
@@ -165,8 +198,13 @@ and settings in public replies are filtered by entity read permissions.
 The next eligible weekday supplies one cycle, not one cycle per selected day.
 Saving inside an enabled selected interval starts immediately; saving after Stop
 waits for the next selected day. Creation under a disabled/Away gate does not
-invent a partial resume when enabled later. During downtime, a partially missed
+invent a partial resume when enabled later. With recovery enabled, a partially missed
 interval recovers Start; an entirely missed interval recovers final Stop only.
+With recovery disabled a missed, never queued Start sets the server-owned
+`one_off_run.skipped` flag. Neither action is sent; the cycle retires at Stop.
+Previously journalled Starts always retain the Stop obligation.
+On a new partial Strict one-off, only winning members are frozen in the run.
+Excluded members receive neither command. An empty run expires as skipped.
 
 Time edits remain allowed after selection. Start is not replayed; Stop moves on
 the selected occurrence's date and is journalled immediately if overdue. Obsolete
@@ -181,7 +219,7 @@ retires the band from every shared weekday, increments revision and notifies
 subscribers. Empty containers remain; stale drafts cannot resurrect completed IDs.
 
 Get/subscribe replies include `one_off_status`, keyed by visible band UUID, with
-`status` (`Waiting`, `Running`, `Stop pending`) and nullable UTC `start`/`end`.
+`status` (`Waiting`, `Running`, `Skipped`, `Stop pending`) and nullable UTC `start`/`end`.
 These are read-only derived status, not automation control paths. Runtime failures
 continue to use the existing per-entity `status` map. See
 [one-off behaviour](docs/ONE_OFF_BANDS.md) for delivery and crash-window limitations.
@@ -195,8 +233,8 @@ Expiry starts use the ordinary durable event stream and coalesce with later
 transitions during downtime recovery. Suspended bands do not count
 towards section activity. Changes clear obsolete pending work using the existing
 section-save cutover. Section disable and applicable Away mode remain independent
-gates. Read-only schedule entity band attributes include the saved `enabled` and
-`disabled_until` fields; a past deadline overrides the saved false flag.
+gates. Filtered schedule reads include the saved `enabled` and `disabled_until`
+fields; a past deadline overrides the saved false flag.
 
 `away_enabled` defaults to true for existing/new sections and is a normal section edit committed on Save. Away-disabled sections continue ordinary transitions during global Away. Participating climate entities receive a captured effective setback; participating state entities are suspended without state commands. Saving state memberships during Away never changes them immediately.
 
@@ -255,7 +293,13 @@ Disable persists `enabled: false`, invalidates old callbacks/pending work from t
 
 Since backend 1.9.2, explicit Enable/Disable skips already-correct climate targets and rechecks equality at delivery. The WebSocket reply acknowledges persistence before serialized background delivery; `applying` exposes authorized pending work. The journal remains write-before-dispatch and acknowledgements remain durable.
 
-Global Away affects only sections with `away_enabled: true`. Entry queues only needed climate setback changes; included normal endpoints are suspended without repeating setbacks. Exit resumes only active participating schedules in saved order, skipping already-correct climate targets. Inactive/disabled schedules are not commanded. The card's Away API acknowledges after durable commit and delivers pending work asynchronously under the serialized lock; `applying` indicates authorized pending work still being delivered. Errors remain in runtime status. Success returns canonical state with a new revision. Repeating the flag is idempotent. Save/Cancel cannot undo the toggle; stale Saves conflict. Storage failure before commit leaves the flag unchanged.
+Global Away affects only sections with `away_enabled: true`. Entry queues only needed climate setback changes; included normal endpoints are suspended without repeating setbacks. Exit resumes only active participating schedules in saved order, skipping already-correct climate targets. Inactive/disabled schedules are not commanded. The card captures the revision at dialog open. The API acknowledges after verified commit and delivers pending work asynchronously; `applying` indicates authorized work still being delivered. Errors remain in runtime status. Success returns canonical state with a new revision. Repeating the flag is idempotent. Save/Cancel cannot undo the toggle; stale Saves conflict. Storage failure before commit leaves the flag unchanged.
+
+### Journal and delivery boundary (schema 1, dev.14)
+
+Intent, migration receipts and acknowledgement batches use atomic HA Store writes. A new `commit_id` is verified by an independent executor read of the on-disk envelope, bypassing Store caches. This detects logged write failures and invisible generations; it is not a power-loss/fsync guarantee. Errors leave the previous verified in-memory generation authoritative. On a read-back failure the disk outcome is uncertain: refresh before repeating an edit. HA shutdown blocks new sends. Reload can resume pending work. Serialization and verification use the executor; the journal lock is released during up to four concurrent HA calls. The final per-key sequence controls acknowledgment. Simultaneous live effects run in order per key; the journal recovers the newest intent per key, not an entire transient sequence.
+
+External delivery has an **at-least-once replay window**. A service can act before a crash, timeout, unload or failed ACK. Unacknowledged intent can run again even for a script. HA service completion is not proof of physical effect. Do not rely on exactly-once execution, guaranteed Stops, or safety interlocks. Use idempotent targets. A recorded script service failure is not automatically retried. Online transient service failures on climate, number, input_number and input_boolean get up to three scheduled retries (15, 60, 300 seconds); recovery events and restart are separate. Newer commands supersede older sequences. Flexible manual changes cancel ordinary pending work; frozen cleanup is protected. Strict coalesces drift, ignores own and child contexts, and throttles repeated corrections. Four attempts in 60 seconds can pause further correction (`feedback_paused`); resolve competing writers. Cooldown and pause are not polling; later recovery or a new transition can resume delivery. Runtime errors expose safe codes only.
 
 ## `scheduling_manager/set_activation`
 

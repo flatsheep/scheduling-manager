@@ -1,6 +1,11 @@
 {
   "entity": {
+    "binary_sensor": {
+      "active": {"default": "mdi:calendar-clock"}
+    },
     "switch": {
+      "disabled": {"default": "mdi:calendar-remove"},
+      "disabled_band": {"default": "mdi:calendar-remove"},
       "away": {
         "default": "mdi:home-export-outline"
       }

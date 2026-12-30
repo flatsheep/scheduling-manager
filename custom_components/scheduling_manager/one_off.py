@@ -45,7 +45,8 @@ def prepare(old_model, section, now, zone, solar, wall_instant):
         require(sub["id"] == previous_sub["id"] and sub["days"] == previous_sub["days"],
                 "one_off", "Selected one-off weekdays are read-only")
         keys = {m["entity_key"] for m in section["entities"]}
-        require(all(m["entity_key"] in keys for m in previous["one_off_run"]["entities"]),
+        require(all(m["entity_key"] in keys or m["entity_key"] not in old_model["entity_settings"]
+                    for m in previous["one_off_run"]["entities"]),
                 "one_off", "Keep participating entities until the one-off Stop is resolved")
     for sub, band in incoming.values():
         prior = old.get(band["id"])
@@ -96,8 +97,10 @@ def occurrence(model, section, sub, band, zone, after, through, solar, wall_inst
         if start < activation < end and not band_disabled(sub, activation):
             return make_run(model, section, activation, end, creation_day, resolved)
     lower = max(after, activation)
+    if not sub.get("enabled", True) and sub.get("disabled_until"):
+        lower = max(lower, dt_util.parse_datetime(sub["disabled_until"]))
     day = lower.astimezone(zone).date()
-    last = through.astimezone(zone).date()
+    last = min(through.astimezone(zone).date(), day + timedelta(days=370))
     while day <= last:
         if day.weekday() in sub["days"] and (resolved := resolve_band(band, day, solar)):
             start, end = (wall_instant(day, minute, zone) for minute in resolved)

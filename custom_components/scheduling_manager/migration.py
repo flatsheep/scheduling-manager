@@ -12,7 +12,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from .const import DOMAIN, VERSION
-from .storage import inspect_store
+from .storage import commit, inspect_store
 from .validation import require, validate
 
 # Old names exist only at the migration boundary, not as runtime aliases.
@@ -28,8 +28,10 @@ def boot_id(hass: HomeAssistant) -> str:
 
 async def load_store(hass: HomeAssistant, store: Store) -> dict[str, Any] | None:
     """Use the same corruption guard as normal startup before Store can recover."""
-    await hass.async_add_executor_job(inspect_store, store.path)
-    return await store.async_load()
+    disk = await hass.async_add_executor_job(inspect_store, store.path)
+    if disk != await store.async_load():
+        raise OSError("Inconsistent storage snapshot")
+    return disk
 
 
 def check_snapshot(snapshot: dict[str, Any]) -> None:
@@ -69,7 +71,7 @@ async def async_prepare(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     source = hass.config_entries.async_get_entry(source_id) if source_id else None
     legacy = Store(hass, VERSION, LEGACY_DOMAIN)
     source_data = await load_store(hass, legacy)
-    target = Store(hass, VERSION, DOMAIN)
+    target = Store(hass, VERSION, DOMAIN, atomic_writes=True, serialize_in_event_loop=False)
     saved = await load_store(hass, target)
     is_new_handover = saved is None
     marker = saved.get(MIGRATION_KEY) if saved is not None else None
@@ -112,7 +114,7 @@ async def async_prepare(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         saved = deepcopy(source_data)
         saved[MIGRATION_KEY] = {"owner": entry.entry_id, "source_entry": source_id,
                                 "state": "prepared", "boot": boot_id(hass)}
-        await target.async_save(saved)
+        await commit(hass, target, saved)
     else:
         check_snapshot(saved)
         assert isinstance(marker, dict)
@@ -133,7 +135,7 @@ async def async_prepare(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     device_ids: dict[str, str] = {}
     if entities and saved[MIGRATION_KEY].get("boot") != boot_id(hass):
         saved[MIGRATION_KEY].update(boot=boot_id(hass), state="prepared")
-        await target.async_save(saved)
+        await commit(hass, target, saved)
     source_devices = legacy_devices(hass, source_id) if source_id and (is_new_handover or entities) else []
     for device in source_devices:
         identifiers = {(DOMAIN if domain == LEGACY_DOMAIN else domain, value) for domain, value in device.identifiers}
